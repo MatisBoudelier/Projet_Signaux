@@ -1,4 +1,5 @@
 *.pdf
 *.csv
 *.json
-*.html.vscode/
+*.html
+.vscode/
