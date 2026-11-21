@@ -268,3 +268,39 @@ lines(mean_taxi,lwd=2)
 lines(mean_taxi+2*sd_taxi,lwd=2,col=4,lty=2)
 lines(mean_taxi-2*sd_taxi,lwd=2,col=4,lty=2)
 ``` 
+
+## Covariance et Corrélation
+
+## Covariancea
+
+```{r}
+grille  <- seq(0, 24, length.out = 50)
+cov_mat <- eval.bifd(grille, grille, var.fd(taxi_fd))
+cor_mat <- cor.fd(grille, taxi_fd)
+
+pal <- colorRampPalette(brewer.pal(9, "Spectral"))
+```
+
+### Covariance
+
+```{r}
+persp(grille, grille, cov_mat, theta = 30, phi = 25,
+      xlab = "heures", ylab = "heures", zlab = "covariance")
+```
+
+```{r}
+filled.contour(grille, grille, cov_mat, color.palette = pal,
+               xlab = "heures", ylab = "heures")
+```
+
+### Corrélation
+
+```{r}
+persp(grille, grille, cor_mat, theta = 30, phi = 25,
+      xlab = "heures", ylab = "heures", zlab = "corrélation")
+```
+
+```{r}
+filled.contour(grille, grille, cor_mat, color.palette = pal,
+               xlab = "heures", ylab = "heures")
+```
