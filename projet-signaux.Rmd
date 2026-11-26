@@ -20,11 +20,12 @@ library(mosaicData)
 library(lubridate)
 ```
 
-Dans ce projet d'analyse de données fonctionnelles, nous allons étudiés le jeu
-de données NYC Taxi Traffic provenant de la Commission des taxis et limousines
-de New York et répertoriant le nombre total de passagers de taxi par tranches
-de 30 minutes, de minuit à 23h30 (48 points de calcul), chaque jour, du 1er
-Juillet 2014 au 31 Janvier 2015 (215 jours au total).
+Dans ce projet d'analyse de données fonctionnelles, nous allons étudiés
+le jeu de données NYC Taxi Traffic provenant de la Commission des taxis
+et limousines de New York et répertoriant le nombre total de passagers
+de taxi par tranches de 30 minutes, de minuit à 23h30 (48 points de
+calcul), chaque jour, du 1er Juillet 2014 au 31 Janvier 2015 (215 jours
+au total).
 
 ## Chargement des données
 
@@ -41,19 +42,19 @@ colSums(is.na(df))
 length(unique(as.Date(df$timestamp)))
 # 215 jours analysés
 ```
-Aucune valeur manquante.
-Il n'y a que 2 variables (intéressantes) :
-- `timestamp` : La date (format datetime) et l'horaire (chaque demi-heure) de la course
-- `value` : Le nombre de passagers dans toute la ville à cette date-horaire (format numeric)
 
-
+Aucune valeur manquante. Il n'y a que 2 variables (intéressantes) : -
+`timestamp` : La date (format datetime) et l'horaire (chaque demi-heure)
+de la course - `value` : Le nombre de passagers dans toute la ville à
+cette date-horaire (format numeric)
 
 ## Nettoyage
 
 - Séparation de la variable `timestamp` en `Date` et en `Year`, `Month`,
   `Day` et `Hour` en variables catégorielles.
 - Ajout de la variable `Month_char` avec les noms des mois en variable
-  catégorielles avec les levels dans l'ordre des mois (juillet à janvier).
+  catégorielles avec les levels dans l'ordre des mois (juillet à
+  janvier).
 - Ajout de la variable `Hour_posix` pour avoir un axe temporel unique
   pour les graphiques.
 - Ajout de la variable `Hour_num` avec les heures en nombre décimal.
@@ -84,7 +85,6 @@ summary(data)
 head(data)
 ```
 
-
 ## Graphiques de présentation
 
 ### Affichage d'une journée
@@ -99,9 +99,9 @@ axis.POSIXct(1, at = seq(min(day$Hour_posix), max(day$Hour_posix), by = "1 hour"
 title(paste("Nombre de passagers au fil de la journée du", day$Day[1], day$Month_char[1], day$Year[1]))
 ```
 
-Nous avons bien des données fonctionnelles pour cette journée avec des valeurs
-hétérogènes au fil des heures.
-Regardons maintenant toutes les journées.
+Nous avons bien des données fonctionnelles pour cette journée avec des
+valeurs hétérogènes au fil des heures. Regardons maintenant toutes les
+journées.
 
 ### Toutes les journées
 
@@ -117,19 +117,17 @@ On remarque une forme partagée par le majorité des journées : Il semble
 y avoir plus de personnes qui prend un taxi l'après-midi (entre 12h et
 20h) que le reste de la journée.
 
-
-
 Commençons par un lissage des données par Moindres Carrés pénalisés.
-
-
 
 ## Lissage par Moindres Carrés pénalisés
 
 ### Du tableau à l'objet fonctionnel
 
-Jusqu'ici les données sont stockées en format long : une ligne = un relevé, donc une journée = 48 lignes.
-Pour l'analyse fonctionnelle il nous faut une matrice 48 × 215 : une colonne = journée, une ligne par instant de la journée. Chaque
-colonne est alors une courbe $X_i(t)$, $t \in \{0,0.5,...,23,23.5\}$.
+Jusqu'ici les données sont stockées en format long : une ligne = un
+relevé, donc une journée = 48 lignes. Pour l'analyse fonctionnelle il
+nous faut une matrice 48 × 215 : une colonne = journée, une ligne par
+instant de la journée. Chaque colonne est alors une courbe $X_i(t)$,
+$t \in \{0,0.5,...,23,23.5\}$.
 
 ```{r}
 
@@ -151,11 +149,12 @@ Chaque journée n'est observée qu'en 48 instants. Pour obtenir une vraie
 fonction $X_i(t)$ définie sur tout $[0,23.5]$, on la développe dans une
 base et on estime les coefficients par moindres carrés pénalisés.
 
-On est en présence, a priori, de données lisses ou régulières et périodiques.
-Les bases de Fourier semblent donc bien adaptées pour cette situation.
-
+On est en présence, a priori, de données lisses ou régulières et
+périodiques. Les bases de Fourier semblent donc bien adaptées pour cette
+situation.
 
 ### Choix de `nbasis` par validation croisée généralisée (GCV)
+
 ```{r}
 nb_grid <- seq(3, 47, by = 2)
 
@@ -163,8 +162,52 @@ gcv_K <- sapply(nb_grid, function(K) {
   base <- create.fourier.basis(c(0, 24), nbasis = K)
   sum(smooth.basis(heures, Y, base)$gcv)   # somme sur toutes les courbes
 })
+
 K_opt <- nb_grid[which.min(gcv_K)]
 K_opt
+```
+```{r}
+gcv_total <- function(creer_base, K){
+  sum(smooth.basis(heures, Y, creer_base(K))$gcv)
+}
+
+base_fourier <- function(K) create.fourier.basis(c(0,24), nbasis = K)
+base_spline <- function(K) create.bspline.basis(c(0,24), nbasis = K, norder = 4 )
+
+grid_f <- seq(5, 47, by = 2)
+grid_bs <- seq(5, 35, by = 2)
+
+gcv_f = sapply(grid_f, function(K) gcv_total(base_fourier, K))
+gcv_bs = sapply(grid_bs, function(K) gcv_total(base_spline, K))
+
+K_f <- grid_f[which.min(gcv_f)]
+K_bs <- grid_f[which.min(gcv_bs)]
+
+plot(grid_f, gcv_f, type = "l", lwd = 2, col = "steelblue", log = "y",
+     ylim = range(c(gcv_f, gcv_bs)),
+     xlab = "nbasis", ylab = "GCV total", main = "Fourier vs B-splines")
+lines(grid_bs, gcv_bs, lwd = 2, col = "darkorange")
+legend("topright", bty = "n", lwd = 2, col = c("steelblue", "darkorange"),
+       legend = c("Fourier", "B-splines"))
+
+c(fourier = min(gcv_f), bspline = min(gcv_bs))
+```
+```{r}
+lambdas <- 10^seq(-6, 4, by = 0.25)
+
+gcv_lambda <- function(base, lambdas) {
+  sapply(lambdas, function(l) sum(smooth.basis(heures, Y, fdPar(base, 2, l))$gcv))
+}
+
+g_f  <- gcv_lambda(base_fourier(K_f),  lambdas)
+g_bs <- gcv_lambda(base_spline(K_bs),  lambdas)
+
+data.frame(
+  base   = c("Fourier", "B-splines"),
+  nbasis = c(K_f, K_bs),
+  lambda = c(lambdas[which.min(g_f)], lambdas[which.min(g_bs)]),
+  gcv    = c(min(g_f), min(g_bs))
+)
 ```
 
 ```{r}
@@ -197,6 +240,7 @@ abline(v = lambda_opt, col = "red", lty = 2)
 ```
 
 ### Lissage des courbes
+
 ```{r}
 fdPar_opt <- fdPar(base_f, Lfdobj = 2, lambda = lambda_opt)
 lissage   <- smooth.basis(heures, Y, fdPar_opt)
@@ -243,11 +287,10 @@ L'objet `taxi_fd` obtenu ici sert de point de départ à **toutes** les
 sections suivantes : moyenne et variance, covariance et corrélation, ACP
 fonctionnelle et classification non supervisée.
 
-
-
 ## Moyenne et Variance
 
 ### Moyenne
+
 ```{r}
 mean_taxi = mean.fd(taxi_fd)
 ```
@@ -258,6 +301,7 @@ lines(mean_taxi,lwd=2)
 ```
 
 ### Ecart-type fonctionnel
+
 ```{r}
 sd_taxi = sd.fd(taxi_fd) #ecart-type (objet fonctionnel fd)
 ```
@@ -267,7 +311,7 @@ plot(taxi_fd,col="gray",xlab="Heure de la journée",ylab="Nombre de passagers", 
 lines(mean_taxi,lwd=2)
 lines(mean_taxi+2*sd_taxi,lwd=2,col=4,lty=2)
 lines(mean_taxi-2*sd_taxi,lwd=2,col=4,lty=2)
-``` 
+```
 
 ## Covariance et Corrélation
 
