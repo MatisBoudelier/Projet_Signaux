@@ -156,17 +156,6 @@ situation.
 ### Choix de `nbasis` par validation croisée généralisée (GCV)
 
 ```{r}
-nb_grid <- seq(3, 47, by = 2)
-
-gcv_K <- sapply(nb_grid, function(K) {
-  base <- create.fourier.basis(c(0, 24), nbasis = K)
-  sum(smooth.basis(heures, Y, base)$gcv)   # somme sur toutes les courbes
-})
-
-K_opt <- nb_grid[which.min(gcv_K)]
-K_opt
-```
-```{r}
 gcv_total <- function(creer_base, K){
   sum(smooth.basis(heures, Y, creer_base(K))$gcv)
 }
@@ -192,6 +181,13 @@ legend("topright", bty = "n", lwd = 2, col = c("steelblue", "darkorange"),
 
 c(fourier = min(gcv_f), bspline = min(gcv_bs))
 ```
+
+```{r}
+
+```
+
+### Choix de $\lambda$ par validation croisée généralisée (GCV)
+
 ```{r}
 lambdas <- 10^seq(-6, 4, by = 0.25)
 
@@ -199,55 +195,41 @@ gcv_lambda <- function(base, lambdas) {
   sapply(lambdas, function(l) sum(smooth.basis(heures, Y, fdPar(base, 2, l))$gcv))
 }
 
-g_f  <- gcv_lambda(base_fourier(K_f),  lambdas)
 g_bs <- gcv_lambda(base_spline(K_bs),  lambdas)
 
 data.frame(
-  base   = c("Fourier", "B-splines"),
-  nbasis = c(K_f, K_bs),
-  lambda = c(lambdas[which.min(g_f)], lambdas[which.min(g_bs)]),
-  gcv    = c(min(g_f), min(g_bs))
+  base   = c("B-splines"),
+  nbasis = c(K_bs),
+  lambda = c(lambdas[which.min(g_bs)]),
+  gcv    = c(min(g_bs))
 )
 ```
 
 ```{r}
-plot(nb_grid, gcv_K, log = "x", type = "l", lwd = 2,
-     xlab = expression(nabsis), ylab = "GCV total",
-     main = "Choix de nbasis par validation croisée généralisée")
-abline(v = K_opt, col = "red", lty = 2)
-```
+lam_bs <- lambdas[which.min(g_bs)]
 
-### Choix de $\lambda$ par validation croisée généralisée (GCV)
-
-```{r}
-base_f <- create.fourier.basis(rangeval = c(0, 24), nbasis = K_opt)
-
-lambdas <- 10^seq(-6, 4, by = 0.25)
-gcv_tot <- sapply(lambdas, function(l) {
-  fdP <- fdPar(base_f, Lfdobj = 2, lambda = l)
-  sum(smooth.basis(heures, Y, fdP)$gcv)
-})
-
-lambda_opt <- lambdas[which.min(gcv_tot)]
-lambda_opt
-```
-
-```{r}
-plot(lambdas, gcv_tot, log = "x", type = "l", lwd = 2,
+plot(lambdas, g_bs, type = "l", lwd = 2, col = "darkorange", log = "xy",
+     ylim = range(c(g_bs)),
      xlab = expression(lambda), ylab = "GCV total",
-     main = "Choix de lambda par validation croisée généralisée")
-abline(v = lambda_opt, col = "red", lty = 2)
+     main = "Choix de lambda : B-splines")
+lines(lambdas, g_bs, lwd = 2, col = "darkorange")
+abline(v = lam_bs, col = "darkorange", lty = 2)
+legend("topleft", bty = "n", lwd = 2, col = c("darkorange"),
+       legend = c(paste0("B-splines (K = ", K_bs, ")")))
+
 ```
 
 ### Lissage des courbes
 
 ```{r}
-fdPar_opt <- fdPar(base_f, Lfdobj = 2, lambda = lambda_opt)
+base_opt   <- base_spline(K_bs)
+lambda_opt <- lam_bs
+
+fdPar_opt <- fdPar(base_opt, Lfdobj = 2, lambda = lambda_opt)
 lissage   <- smooth.basis(heures, Y, fdPar_opt)
 taxi_fd   <- lissage$fd
 
-# degrés de liberté effectifs
-mean(lissage$df)        
+mean(lissage$df)       
 ```
 
 On obtient $\lambda_{opt} \approx 3{,}2\times 10^{-2}$, soit environ
@@ -260,8 +242,8 @@ conserve la structure journalière tout en absorbant le bruit.
 i <- 127                   
 gr <- seq(0, 24, length.out = 400)
 
-fd_sous <- smooth.basis(heures, Y, fdPar(base_f, 2, 1e-6))$fd
-fd_sur  <- smooth.basis(heures, Y, fdPar(base_f, 2, 1e3))$fd
+fd_sous <- smooth.basis(heures, Y, fdPar(base_opt, 2, 1e-6))$fd
+fd_sur  <- smooth.basis(heures, Y, fdPar(base_opt, 2, 1e3))$fd
 
 plot(heures, Y[, i], pch = 19, col = "grey40",
      xlab = "Heure de la journée", ylab = "Nombre de passagers",
