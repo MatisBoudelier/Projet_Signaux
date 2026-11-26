@@ -47,12 +47,18 @@ Aucune valeur manquante. Il n'y a que 2 variables (intéressantes) : -
 `timestamp` : La date (format datetime) et l'horaire (chaque demi-heure)
 de la course - `value` : Le nombre de passagers dans toute la ville à
 cette date-horaire (format numeric)
+Aucune valeur manquante. Il n'y a que 2 variables (intéressantes) : -
+`timestamp` : La date (format datetime) et l'horaire (chaque demi-heure)
+de la course - `value` : Le nombre de passagers dans toute la ville à
+cette date-horaire (format numeric)
 
 ## Nettoyage
 
 - Séparation de la variable `timestamp` en `Date` et en `Year`, `Month`,
   `Day` et `Hour` en variables catégorielles.
 - Ajout de la variable `Month_char` avec les noms des mois en variable
+  catégorielles avec les levels dans l'ordre des mois (juillet à
+  janvier).
   catégorielles avec les levels dans l'ordre des mois (juillet à
   janvier).
 - Ajout de la variable `Hour_posix` pour avoir un axe temporel unique
@@ -130,6 +136,11 @@ relevé, donc une journée = 48 lignes. Pour l'analyse fonctionnelle il
 nous faut une matrice 48 × 215 : une colonne = journée, une ligne par
 instant de la journée. Chaque colonne est alors une courbe $X_i(t)$,
 $t \in \{0,0.5,...,23,23.5\}$.
+Jusqu'ici les données sont stockées en format long : une ligne = un
+relevé, donc une journée = 48 lignes. Pour l'analyse fonctionnelle il
+nous faut une matrice 48 × 215 : une colonne = journée, une ligne par
+instant de la journée. Chaque colonne est alors une courbe $X_i(t)$,
+$t \in \{0,0.5,...,23,23.5\}$.
 
 ```{r}
 
@@ -182,21 +193,30 @@ nous décidons de comparer les bases de Fourier et les B-Splines par GCV.
 ### Choix de `nbasis` par validation croisée généralisée (GCV)
 
 ```{r}
-nb_grid <- seq(3, 47, by = 2)
+gcv_total <- function(creer_base, K){
+  sum(smooth.basis(heures, Y, creer_base(K))$gcv)
+}
 
-gcv_K <- sapply(nb_grid, function(K) {
-  base <- create.bspline.basis(rangeval=c(0, 24), nbasis = K, breaks = seq(0.5,23,0.5))
-  sum(smooth.basis(heures, Y, base)$gcv)   # somme sur toutes les courbes
-})
-K_opt <- nb_grid[which.min(gcv_K)]
-K_opt
-```
+base_fourier <- function(K) create.fourier.basis(c(0,24), nbasis = K)
+base_spline <- function(K) create.bspline.basis(c(0,24), nbasis = K, norder = 4 )
 
-```{r}
-plot(nb_grid, gcv_K, log = "x", type = "l", lwd = 2,
-     xlab = expression(nabsis), ylab = "GCV total",
-     main = "Choix de nbasis par validation croisée généralisée")
-abline(v = K_opt, col = "red", lty = 2)
+grid_f <- seq(5, 47, by = 2)
+grid_bs <- seq(5, 35, by = 2)
+
+gcv_f = sapply(grid_f, function(K) gcv_total(base_fourier, K))
+gcv_bs = sapply(grid_bs, function(K) gcv_total(base_spline, K))
+
+K_f <- grid_f[which.min(gcv_f)]
+K_bs <- grid_f[which.min(gcv_bs)]
+
+plot(grid_f, gcv_f, type = "l", lwd = 2, col = "steelblue", log = "y",
+     ylim = range(c(gcv_f, gcv_bs)),
+     xlab = "nbasis", ylab = "GCV total", main = "Fourier vs B-splines")
+lines(grid_bs, gcv_bs, lwd = 2, col = "darkorange")
+legend("topright", bty = "n", lwd = 2, col = c("steelblue", "darkorange"),
+       legend = c("Fourier", "B-splines"))
+
+c(fourier = min(gcv_f), bspline = min(gcv_bs))
 ```
 
 Le nombre de fonctions de bases étant élevé,
@@ -204,39 +224,47 @@ Le nombre de fonctions de bases étant élevé,
 ### Choix de $\lambda$ par validation croisée généralisée (GCV)
 
 ```{r}
-base_f <- create.bspline.basis(rangeval = c(0, 23.5))
-
 lambdas <- 10^seq(-6, 4, by = 0.25)
-K <- 
-gcv_tot <- sapply(lambdas, function(l) {
-  fdP <- fdPar(base_f, Lfdobj = 2, lambda = l)
-  sum(smooth.basis(heures, Y, fdP)$gcv)
-})
 
-lambda_opt <- lambdas[which.min(gcv_tot)]
-lambda_opt
+gcv_lambda <- function(base, lambdas) {
+  sapply(lambdas, function(l) sum(smooth.basis(heures, Y, fdPar(base, 2, l))$gcv))
+}
+
+g_bs <- gcv_lambda(base_spline(K_bs),  lambdas)
+
+data.frame(
+  base   = c("B-splines"),
+  nbasis = c(K_bs),
+  lambda = c(lambdas[which.min(g_bs)]),
+  gcv    = c(min(g_bs))
+)
 ```
 
 ```{r}
-base_f$nbasis
-```
+lam_bs <- lambdas[which.min(g_bs)]
 
-```{r}
-plot(lambdas, gcv_tot, log = "x", type = "l", lwd = 2,
+plot(lambdas, g_bs, type = "l", lwd = 2, col = "darkorange", log = "xy",
+     ylim = range(c(g_bs)),
      xlab = expression(lambda), ylab = "GCV total",
-     main = "Choix de lambda par validation croisée généralisée")
-abline(v = lambda_opt, col = "red", lty = 2)
+     main = "Choix de lambda : B-splines")
+lines(lambdas, g_bs, lwd = 2, col = "darkorange")
+abline(v = lam_bs, col = "darkorange", lty = 2)
+legend("topleft", bty = "n", lwd = 2, col = c("darkorange"),
+       legend = c(paste0("B-splines (K = ", K_bs, ")")))
+
 ```
 
 ### Lissage des courbes
 
 ```{r}
-fdPar_opt <- fdPar(base_f, Lfdobj = 2, lambda = lambda_opt)
+base_opt   <- base_spline(K_bs)
+lambda_opt <- lam_bs
+
+fdPar_opt <- fdPar(base_opt, Lfdobj = 2, lambda = lambda_opt)
 lissage   <- smooth.basis(heures, Y, fdPar_opt)
 taxi_fd   <- lissage$fd
 
-# degrés de liberté effectifs
-mean(lissage$df)        
+mean(lissage$df)       
 ```
 
 On obtient $\lambda_{opt} \approx 3{,}2\times 10^{-2}$, soit environ
@@ -249,8 +277,8 @@ conserve la structure journalière tout en absorbant le bruit.
 i <- 127                   
 gr <- seq(0, 24, length.out = 400)
 
-fd_sous <- smooth.basis(heures, Y, fdPar(base_f, 2, 1e-6))$fd
-fd_sur  <- smooth.basis(heures, Y, fdPar(base_f, 2, 1e3))$fd
+fd_sous <- smooth.basis(heures, Y, fdPar(base_opt, 2, 1e-6))$fd
+fd_sur  <- smooth.basis(heures, Y, fdPar(base_opt, 2, 1e3))$fd
 
 plot(heures, Y[, i], pch = 19, col = "grey40",
      xlab = "Heure de la journée", ylab = "Nombre de passagers",
@@ -280,6 +308,7 @@ fonctionnelle et classification non supervisée.
 
 ### Moyenne
 
+
 ```{r}
 mean_taxi = mean.fd(taxi_fd)
 ```
@@ -291,6 +320,7 @@ lines(mean_taxi,lwd=2)
 
 ### Ecart-type fonctionnel
 
+
 ```{r}
 sd_taxi = sd.fd(taxi_fd) #ecart-type (objet fonctionnel fd)
 ```
@@ -300,4 +330,40 @@ plot(taxi_fd,col="gray",xlab="Heure de la journée",ylab="Nombre de passagers", 
 lines(mean_taxi,lwd=2)
 lines(mean_taxi+2*sd_taxi,lwd=2,col=4,lty=2)
 lines(mean_taxi-2*sd_taxi,lwd=2,col=4,lty=2)
+```
+
+## Covariance et Corrélation
+
+## Covariancea
+
+```{r}
+grille  <- seq(0, 24, length.out = 50)
+cov_mat <- eval.bifd(grille, grille, var.fd(taxi_fd))
+cor_mat <- cor.fd(grille, taxi_fd)
+
+pal <- colorRampPalette(brewer.pal(9, "Spectral"))
+```
+
+### Covariance
+
+```{r}
+persp(grille, grille, cov_mat, theta = 30, phi = 25,
+      xlab = "heures", ylab = "heures", zlab = "covariance")
+```
+
+```{r}
+filled.contour(grille, grille, cov_mat, color.palette = pal,
+               xlab = "heures", ylab = "heures")
+```
+
+### Corrélation
+
+```{r}
+persp(grille, grille, cor_mat, theta = 30, phi = 25,
+      xlab = "heures", ylab = "heures", zlab = "corrélation")
+```
+
+```{r}
+filled.contour(grille, grille, cor_mat, color.palette = pal,
+               xlab = "heures", ylab = "heures")
 ```
