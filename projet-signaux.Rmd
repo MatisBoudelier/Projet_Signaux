@@ -182,10 +182,6 @@ legend("topright", bty = "n", lwd = 2, col = c("steelblue", "darkorange"),
 c(fourier = min(gcv_f), bspline = min(gcv_bs))
 ```
 
-```{r}
-
-```
-
 ### Choix de $\lambda$ par validation croisée généralisée (GCV)
 
 ```{r}
