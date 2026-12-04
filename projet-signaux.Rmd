@@ -203,7 +203,7 @@ weekend : Nombre de passagers plus éparpillé dans la journée et baisse
 plus tardive dans la nuit le week-end. Cependant, les taxis ont
 globalement plus de passagers la semaine que durant le week-end.
 
-Dans ce rapport, nous analyserons plus en détail, à l'aide du lissage et
+Dans ce rapport, nous analyserons plus en détail, à l'aide du lissage, de l'ACP et
 de la classification non supervisée, ces deux comparaisons : Différences
 entre les mois et Semaine VS Weekend.
 
@@ -486,10 +486,12 @@ legend("bottomright", inset = c(0.1, 0.03), legend = noms[order_months_num], col
 
 Notre hypothèse de départ sur les mois semblent vérifiée. Même forme de
 courbe pour chaque mois mais avec une petite hausse dans la journée
-pendant les mois d'hiver (principalement Octobre, Novembre et Décembre).
+pendant les mois d'hiver (principalement Septembre, Octobre, Novembre et Décembre).
 Cela peut-être lié à plusieurs raisons :
 
 - baisse de la température donc moins envie de marcher
+
+- il faut nuit plus tôt
 
 - vacances de fin d'années donc plus de touristes
 
@@ -520,18 +522,19 @@ variance globale : forte variance entre 23h et 3h et peu d'écarts à 5h
 et entre 10h et 18h .
 
 Pour le reste du graphique : la covariance entre deux heures différentes
-dit si elles varient ensemble d'un jour à l'autre : 
+dit si elles varient ensemble d'un jour à l'autre :
 
--> covariance positive : plus le traffic est fort à l'heure s, plus il est fort à
-l'heure t.
+-\> covariance positive : plus le traffic est fort à l'heure s, plus il
+est fort à l'heure t.
 
-- Par exemple, le traffic à 6h-7h varie positivement avec le traffic à 20h-21h.
+- Par exemple, le traffic à 6h-7h varie positivement avec le traffic à
+  20h-21h.
 
+-\> inversement pour une covariance faible.
 
--> inversement pour une covariance faible.
-
-- Le traffic entre 0h et 5h et entre 5h et 10h semblent varier négativement : Lorsque que le nombre
-de passagers entre 0h et 5h est haut, il est bas entre 5h et 10h dans la même journée. 
+- Le traffic entre 0h et 5h et entre 5h et 10h semblent varier
+  négativement : Lorsque que le nombre de passagers entre 0h et 5h est
+  haut, il est bas entre 5h et 10h dans la même journée.
 
 - Même chose entre 0h-5h et 20h-21h
 
@@ -552,8 +555,8 @@ filled.contour(grille, grille, cor_mat, color.palette = pal,
                xlab = "heures s", ylab = "heures t")
 ```
 
-Lorsqu'on est proche de 1, les jours où le trafic est haut à l'heure s
-sont aussi hauts à l'heure t, de façon systématique. C'est le cas entre
+Lorsqu'on est proche de 1, lorsqus le trafic est haut à l'heure s
+il l'est aussi à l'heure t, de façon systématique. C'est le cas entre
 les heures 0h-5h et 11h-15h ainsi qu'entre 5h-11h et 17h-23h.
 
 Lorsqu'on est proche de 0, le traffic aux deux heures varie
