@@ -326,3 +326,31 @@ persp(grille, grille, cor_mat, theta = 30, phi = 25,
 filled.contour(grille, grille, cor_mat, color.palette = pal,
                xlab = "heures", ylab = "heures")
 ```
+
+```{r}
+acp <- pca.fd(taxi_fd, nharm = 4, centerfns = TRUE)
+round(acp$varprop, 3)
+cumsum(round(acp$varprop, 3))
+```
+
+```{r}
+plot(acp$varprop, type = "b", pch = 19,
+     xlab = "harmonique", ylab = "part de variance expliquée")
+```
+
+```{r}
+# par(mfrow = c(1, 2))
+plot(acp, harm = 2)
+plot(acp, harm = 1)
+# par(mfrow = c(1, 1))
+```
+
+```{r}
+sem <- factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi",
+                                          "jeudi", "vendredi", "samedi", "dimanche"))
+
+plot(acp$scores[, 1], acp$scores[, 2], pch = 19, col = sem,
+     xlab = "CP1", ylab = "CP2", main = "Scores des 215 journées")
+legend("topright", bty = "n", pch = 19, cex = 0.8,
+       col = 1:nlevels(sem), legend = levels(sem))
+```
