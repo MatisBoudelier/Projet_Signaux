@@ -18,12 +18,13 @@ library(tidyverse)
 library(RColorBrewer)
 library(mosaicData)
 library(lubridate)
+library(ggplot2)
 ```
 
 Dans ce projet d'analyse de données fonctionnelles, nous allons étudiés
 le jeu de données NYC Taxi Traffic provenant de la Commission des taxis
 et limousines de New York. Ce fichier répertorie le nombre total de
-passagers de taxi par tranches de 30 minutes, de minuit à 23h30 (48
+passagers de taxis par tranches de 30 minutes, de minuit à 23h30 (48
 points de calcul), chaque jour, du 1er Juillet 2014 au 31 Janvier 2015
 (215 jours au total).
 
@@ -31,6 +32,10 @@ points de calcul), chaque jour, du 1er Juillet 2014 au 31 Janvier 2015
 
 ```{r}
 df = read_csv("TaxiTraffic.csv")
+```
+
+```{r}
+view(df)
 ```
 
 ```{r}
@@ -43,27 +48,25 @@ length(unique(as.Date(df$timestamp)))
 # 215 jours analysés
 ```
 
-Aucune valeur manquante. Il n'y a que 2 variables (intéressantes) : -
-`timestamp` : La date (format datetime) et l'horaire (chaque demi-heure)
-de la course - `value` : Le nombre de passagers dans toute la ville à
-cette date-horaire (format numeric)
-Aucune valeur manquante. Il n'y a que 2 variables (intéressantes) : -
-`timestamp` : La date (format datetime) et l'horaire (chaque demi-heure)
-de la course - `value` : Le nombre de passagers dans toute la ville à
-cette date-horaire (format numeric)
+Aucune valeur manquante. Il n'y a que 2 variables (intéressantes) :
+
+- `timestamp` : La date (format datetime) et l'horaire (chaque
+  demi-heure) de la course
+
+- `value` : Le nombre de passagers dans toute la ville à cette
+  date-horaire (format numeric)
 
 ## Nettoyage
 
-- Séparation de la variable `timestamp` en `Date` et en `Year`, `Month`,
-  `Day` et `Hour` en variables catégorielles.
-- Ajout de la variable `Month_char` avec les noms des mois en variable
-  catégorielles avec les levels dans l'ordre des mois (juillet à
-  janvier).
-  catégorielles avec les levels dans l'ordre des mois (juillet à
-  janvier).
+- Séparation de la variable `timestamp` en `Date` et en variables
+  catégorielles `Year`, `Month`, `Day` et `Hour`.
+- Ajout de la variable catégorielle `Month_char` avec les noms des mois
+  et les levels dans l'ordre des mois (juillet à janvier).
 - Ajout de la variable `Hour_posix` pour avoir un axe temporel unique
   pour les graphiques.
 - Ajout de la variable `Hour_num` avec les heures en nombre décimal.
+- Ajout de la variable catégorielle `we` qui prend 'week-end' ou 'ouvré'
+  en fonction de la `Date`
 
 ```{r}
 order_months <- c("juillet", "août", "septembre", "octobre", "novembre", "décembre", "janvier")
@@ -81,15 +84,25 @@ data <- df |>
       paste("1970-01-01", format(timestamp, "%H:%M:%S")),
       format = "%Y-%m-%d %H:%M:%S"
     ),
-    Hour_num   = hour(timestamp) + minute(timestamp) / 60 + second(timestamp) / 3600
+    Hour_num   = hour(timestamp) + minute(timestamp) / 60 + second(timestamp) / 3600,
+    we      = factor(ifelse(weekdays(Date) %in% c("samedi", "dimanche"), "week-end", "ouvré")),
   ) |>
   select(-any_of('timestamp'))
+
+
+colSums(is.na(data))
+print("Aucune manquante")
 ```
 
 ```{r}
 summary(data)
 head(data)
 ```
+
+Dans le summary, nous pouvons vérifier que les dates vont bien du
+01/07/2014 au 31/01/2015 et les heures de 00:00:00 à 23:30:00. Nous
+retrouvons bien, dans les premières lignes du dataframe, toutes les
+colonnes créées sans valeurs manquantes.
 
 ## Graphiques de présentation
 
@@ -123,7 +136,76 @@ title("Nombre de passagers au fil de chaque journée")
 
 On remarque une forme partagée par le majorité des journées : Il semble
 y avoir plus de personnes qui prend un taxi l'après-midi (entre 12h et
-20h) que le reste de la journée.
+20h) que le reste de la journée. Nous analyserons cette hypothèse dans
+ce rapport.
+
+### Graphique pour chaque mois
+
+```{r}
+
+ylim_commun <- range(data$value, na.rm = TRUE)
+
+# Diviser la fenêtre graphique en une grille (3 lignes x 4 colonnes)
+par(mfrow = c(3, 3), mar = c(2, 2, 2, 1), oma = c(0, 0, 3, 0))
+for (m in levels(data$Month_char)) {
+  
+  # Filtrer les données pour le mois en cours
+  subset_data <- subset(data, Month_char == m)
+  
+  # Tracer le graphique du mois (seulement s'il y a des données)
+  if(nrow(subset_data) > 0) {
+    plot(subset_data$Hour_posix,
+         subset_data$value,
+         main = m,             # Titre avec le nom du mois
+         ylim = ylim_commun,
+         xaxt = "n")
+    axis.POSIXct(1, at = seq(min(data$Hour_posix), max(data$Hour_posix), by = "1 hour"), format = "%H:%M:%S")
+  }
+}
+mtext("Nombre de passagers au fil des journées par mois", side = 3, outer = TRUE, line = 1, cex = 1.3, font = 2)
+
+# 3. Remettre l'affichage graphique par défaut (1 seul graphique par écran)
+par(mfrow = c(1, 1), oma = c(0, 0, 0, 0))
+```
+
+A première vue, on peut voir une forme similaire pour la majorité des
+journées pour chaque mois : vide autour de 6h-7h et pic autour de 20h.
+
+### Semaine VS Week-end
+
+```{r}
+# Diviser la fenêtre graphique en une grille (3 lignes x 4 colonnes)
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
+for (w in levels(data$we)) {
+  
+  # Filtrer les données pour le mois en cours
+  subset_data <- subset(data, we == w)
+  
+  # Tracer le graphique du mois (seulement s'il y a des données)
+  if(nrow(subset_data) > 0) {
+    plot(subset_data$Hour_posix,
+         subset_data$value,
+         xlab = "Heure de la journée",
+         ylab = "Nombre de passagers",
+         main = w,             # Titre avec le nom du mois
+         xaxt = "n")
+    axis.POSIXct(1, at = seq(min(data$Hour_posix), max(data$Hour_posix), by = "1 hour"), format = "%H:%M:%S")
+  }
+}
+mtext("Semaine VS week-end", side = 3, outer = TRUE, line = 1, cex = 1.3, font = 2)
+
+# 3. Remettre l'affichage graphique par défaut (1 seul graphique par écran)
+par(mfrow = c(1, 1))
+```
+
+On remarque bien une différence entre les jours de la semaine et ceux du
+weekend : Nombre de passagers plus éparpillé dans la journée et baisse
+plus tardive dans la nuit le week-end. Cependant, les taxis ont
+globalement plus de passagers la semaine que durant le week-end.
+
+Dans ce rapport, nous analyserons plus en détail, à l'aide du lissage et
+de la classification non supervisée, ces deux comparaisons : Différences
+entre les mois et Semaine VS Weekend.
 
 Commençons par un lissage des données par Moindres Carrés pénalisés.
 
@@ -132,12 +214,7 @@ Commençons par un lissage des données par Moindres Carrés pénalisés.
 ### Du tableau à l'objet fonctionnel
 
 Jusqu'ici les données sont stockées en format long : une ligne = un
-relevé, donc une journée = 48 lignes. Pour l'analyse fonctionnelle il
-nous faut une matrice 48 × 215 : une colonne = journée, une ligne par
-instant de la journée. Chaque colonne est alors une courbe $X_i(t)$,
-$t \in \{0,0.5,...,23,23.5\}$.
-Jusqu'ici les données sont stockées en format long : une ligne = un
-relevé, donc une journée = 48 lignes. Pour l'analyse fonctionnelle il
+relevé, donc une journée = 48 lignes. Pour l'analyse fonctionnelle, il
 nous faut une matrice 48 × 215 : une colonne = journée, une ligne par
 instant de la journée. Chaque colonne est alors une courbe $X_i(t)$,
 $t \in \{0,0.5,...,23,23.5\}$.
@@ -156,20 +233,16 @@ jours  <- as.Date(colnames(Y))
 dim(Y)
 ```
 
-```{r}
-seq(0.5,23,0.5)
-```
-
 ### Principe
 
 Chaque journée n'est observée qu'en 48 instants. Pour obtenir une vraie
 fonction $X_i(t)$ définie sur tout $[0,23.5]$, on la développe dans une
 base et on estime les coefficients par moindres carrés pénalisés.
 
-On est en présence, a priori, de données lisses ou régulières. 
-Elles ne semblent pas périodiques mais vérifions. 
-On calcule les écarts entre 0h et 23h30 pour chaque jour et nous normalisons 
-par l'amplitude de la courbe correspondante.
+On est en présence, a priori, de données lisses ou régulières. Elles ne
+semblent pas périodiques mais vérifions. On calcule les écarts entre 0h
+et 23h30 pour chaque jour et nous normalisons par l'amplitude de la
+courbe correspondante.
 
 ```{r}
 ecart_rel <- abs((Y[48, ] - Y[1, ])) / apply(Y, 2, function(y) diff(range(y)))
@@ -180,17 +253,13 @@ boxplot(ecart_rel,
         col = c("grey80", "lightblue"))
 abline(h = 0, lty = 2) 
 ```
-L'écart médian vaut 20 % de l'amplitude d'une courbe et la moitié se
-situe entre 4 % et 27 %. Il ne semble pas y avoir de périodicité mais
-nous décidons de comparer les bases de Fourier et les B-Splines par GCV.
 
-
+L'écart médian entre la fin d'une journée et le début de la suivante
+vaut 20 % de l'amplitude d'une courbe et la moitié des écarts se situe
+entre 4 % et 27 %. Il ne semble pas y avoir de périodicité mais nous
+décidons de comparer les bases de Fourier et les B-Splines par GCV.
 
 ### Choix de bases de fonctions (`Fourier VS B-Splines`) par validation croisée généralisée (GCV)
-
-
-
-### Choix de `nbasis` par validation croisée généralisée (GCV)
 
 ```{r}
 gcv_total <- function(creer_base, K){
@@ -200,14 +269,14 @@ gcv_total <- function(creer_base, K){
 base_fourier <- function(K) create.fourier.basis(c(0,24), nbasis = K)
 base_spline <- function(K) create.bspline.basis(c(0,24), nbasis = K, norder = 4 )
 
-grid_f <- seq(5, 47, by = 2)
-grid_bs <- seq(5, 35, by = 2)
+grid_f <- seq(5, 41, by = 2)
+grid_bs <- seq(5, 41, by = 2)
 
 gcv_f = sapply(grid_f, function(K) gcv_total(base_fourier, K))
 gcv_bs = sapply(grid_bs, function(K) gcv_total(base_spline, K))
 
 K_f <- grid_f[which.min(gcv_f)]
-K_bs <- grid_f[which.min(gcv_bs)]
+K_bs <- grid_bs[which.min(gcv_bs)]
 
 plot(grid_f, gcv_f, type = "l", lwd = 2, col = "steelblue", log = "y",
      ylim = range(c(gcv_f, gcv_bs)),
@@ -215,11 +284,25 @@ plot(grid_f, gcv_f, type = "l", lwd = 2, col = "steelblue", log = "y",
 lines(grid_bs, gcv_bs, lwd = 2, col = "darkorange")
 legend("topright", bty = "n", lwd = 2, col = c("steelblue", "darkorange"),
        legend = c("Fourier", "B-splines"))
+points(K_f,  min(gcv_f),  pch = 19, col = "steelblue",  cex = 1.5)
+points(K_bs, min(gcv_bs), pch = 19, col = "darkorange", cex = 1.5)
+abline(v = c(K_f, K_bs), lty = 2, col = c("steelblue", "darkorange"))
 
-c(fourier = min(gcv_f), bspline = min(gcv_bs))
+#print("GCV Minimum pour chaque base :")
+#c(fourier = format(min(gcv_f), scientific = TRUE, digits = 3), bspline = format(min(gcv_bs), scientific = TRUE, digits = 3))
+
+#print("Nbasis optimal pour chaque base :")
+#c(fourier = K_f, bspline = K_bs)
+
+data.frame(
+  Base        = c("Fourier", "B-splines"),
+  nbasis_opt  = c(K_f, K_bs),
+  GCV_min     = c(format(min(gcv_f), scientific = TRUE, digits = 3), format(min(gcv_bs), scientific = TRUE,                 digits = 3))
+)
 ```
 
-Le nombre de fonctions de bases étant élevé,
+D'après le graphique, une base de B-splines semblent être plus
+intéressant.
 
 ### Choix de $\lambda$ par validation croisée généralisée (GCV)
 
@@ -232,15 +315,7 @@ gcv_lambda <- function(base, lambdas) {
 
 g_bs <- gcv_lambda(base_spline(K_bs),  lambdas)
 
-data.frame(
-  base   = c("B-splines"),
-  nbasis = c(K_bs),
-  lambda = c(lambdas[which.min(g_bs)]),
-  gcv    = c(min(g_bs))
-)
-```
 
-```{r}
 lam_bs <- lambdas[which.min(g_bs)]
 
 plot(lambdas, g_bs, type = "l", lwd = 2, col = "darkorange", log = "xy",
@@ -252,6 +327,15 @@ abline(v = lam_bs, col = "darkorange", lty = 2)
 legend("topleft", bty = "n", lwd = 2, col = c("darkorange"),
        legend = c(paste0("B-splines (K = ", K_bs, ")")))
 
+```
+
+```{r}
+data.frame(
+  base   = c("B-splines"),
+  nbasis = c(K_bs),
+  lambda = c(lambdas[which.min(g_bs)]),
+  gcv    = c(min(g_bs))
+)
 ```
 
 ### Lissage des courbes
@@ -296,6 +380,13 @@ legend("topleft", bty = "n", cex = 0.8,
 ### Résultat
 
 ```{r}
+colors_day <- as.numeric(data$Day)
+
+plot(data$Hour_posix, data$value, col = colors_day, xaxt = "n", xlab = "Heure de la journée", ylab = "Nombre de passagers")
+axis.POSIXct(1, at = seq(min(data$Hour_posix), max(data$Hour_posix), by = "1 hour"), format = "%H:%M:%S")
+title("Nombre de passagers au fil de chaque journée")
+
+
 plot(taxi_fd, xlab = "Heure de la journée", ylab = "Nombre de passagers",
      main = "215 courbes journalières lissées")
 ```
@@ -308,7 +399,6 @@ fonctionnelle et classification non supervisée.
 
 ### Moyenne
 
-
 ```{r}
 mean_taxi = mean.fd(taxi_fd)
 ```
@@ -318,33 +408,99 @@ plot(taxi_fd,col="gray",xlab="Heure de la journée",ylab="Nombre de passagers", 
 lines(mean_taxi,lwd=2)
 ```
 
-### Ecart-type fonctionnel
+Nous observons bien la forme des courbes supposée dans la présentation
+des données : vide autour de 5h-6h et pic autour de 19h-20h. Il y a
+également une baisse autour de 16h. L'augmentation à partir de 17h-18h
+peut-être dûe à la sortie de travail.
 
+### Ecart-type fonctionnel
 
 ```{r}
 sd_taxi = sd.fd(taxi_fd) #ecart-type (objet fonctionnel fd)
 ```
 
 ```{r}
-plot(taxi_fd,col="gray",xlab="Heure de la journée",ylab="Nombre de passagers", main = "Moyenne fonctionnelle et intervalle de confiance")
+plot(taxi_fd,col="gray",xlab="Heure de la journée",ylab="Nombre de passagers", main = "Moyenne fonctionnelle et intervalle de majorité")
 lines(mean_taxi,lwd=2)
 lines(mean_taxi+2*sd_taxi,lwd=2,col=4,lty=2)
 lines(mean_taxi-2*sd_taxi,lwd=2,col=4,lty=2)
 ```
 
+Il y a une très grande variance entre 23h et 3h du matin, ainsi qu'entre
+7h et 9h. Ces grands écarts doivent être dûs aux différences entre les
+jours de semaine avec un baisse plus tôt en fin de soirée et les
+week-end où les taxis continuent à rouler jusqu'à 7h.
+
+Au contraire, à 5h et entre 10h et 18h, le nombre de passagers reste
+proche de la moyenne globale avec moins d'écart entre les jours.
+
+### Comparaison entre les mois
+
+```{r}
+# un mois par courbe, dans l'ordre des colonnes de Y
+mois_jour <- as.integer(format(as.Date(colnames(Y)), "%m"))
+
+ncol(taxi_fd$coefs) == length(mois_jour)   # doit valoir TRUE
+table(mois_jour)                           # nombre de jours par mois
+
+moy_mois <- list()
+sd_mois  <- list()
+for (m in sort(unique(mois_jour))) {
+  idx <- which(mois_jour == m)
+  if (length(idx) < 2) next                # sd.fd demande au moins 2 courbes
+  fd_m <- taxi_fd[idx]
+  moy_mois[[as.character(m)]] <- mean.fd(fd_m)
+  sd_mois[[as.character(m)]]  <- sd.fd(fd_m)
+}
+
+order_months_num = intersect(c("7", "8", "9", "10", "11", "12", "1"), names(moy_mois))
+
+noms <- c("1" = "janvier", "7" = "juillet", "8" = "août", "9" = "septembre",
+          "10" = "octobre", "11" = "novembre", "12" = "décembre")
+  
+tt <- seq(0, 24, length.out = 241)
+
+cols <- setNames(c("#1b9e77", "#d95f02", "#7570b3", "#e7298a",
+                   "#66a61e", "#e6ab02", "#1f78b4")[seq_along(order_months)], order_months_num)
+
+MU <- sapply(order_months_num, function(m) eval.fd(tt, moy_mois[[m]])[, 1])   # 241 x n_mois
+SD <- sapply(order_months_num, function(m) eval.fd(tt, sd_mois[[m]])[, 1])
+
+ylim <- range(MU - SD, MU + SD)
+
+plot(tt, MU[, 1], type = "n", ylim = ylim,
+     xlab = "Heure de la journée", ylab = "Nombre de passagers",
+     main = "Moyenne ± écart-type fonctionnels par mois")
+
+# bandes d'abord (pour ne pas masquer les moyennes)
+for (m in order_months_num)  {
+  lines(tt, MU[, m],            col = cols[m], lwd = 2.5)             # moyenne : trait plein
+  lines(tt, MU[, m] + SD[, m],  col = cols[m], lwd = 1.5, lty = 2)    # moyenne + écart-type : pointillés
+  lines(tt, MU[, m] - SD[, m],  col = cols[m], lwd = 1.5, lty = 2)    # moyenne - écart-type : pointillés
+}
+# moyennes ensuite
+for (m in order_months_num) lines(tt, MU[, m], col = cols[m], lwd = 2.5)
+
+legend("bottomright", inset = c(0.1, 0.03), legend = noms[order_months_num], col = cols[order_months_num], lwd = 2.5, bty = "n",  ncol = 2)
+```
+
+Notre hypothèse de départ sur les mois semblent vérifiée. Même forme de
+courbe pour chaque mois mais avec une petite hausse dans la journée
+pendant les mois d'hiver (principalement Octobre, Novembre et Décembre).
+Cela peut-être lié à plusieurs raisons :
+
+- baisse de la température donc moins envie de marcher
+
+- vacances de fin d'années donc plus de touristes
+
 ## Covariance et Corrélation
 
-## Covariancea
+## Covariance
 
 ```{r}
 grille  <- seq(0, 24, length.out = 50)
 cov_mat <- eval.bifd(grille, grille, var.fd(taxi_fd))
-cor_mat <- cor.fd(grille, taxi_fd)
-
-pal <- colorRampPalette(brewer.pal(9, "Spectral"))
 ```
-
-### Covariance
 
 ```{r}
 persp(grille, grille, cov_mat, theta = 30, phi = 25,
@@ -352,18 +508,221 @@ persp(grille, grille, cov_mat, theta = 30, phi = 25,
 ```
 
 ```{r}
+pal <- colorRampPalette(brewer.pal(9, "YlOrRd"))
 filled.contour(grille, grille, cov_mat, color.palette = pal,
-               xlab = "heures", ylab = "heures")
+               xlab = "heures s", ylab = "heures t")
 ```
+
+Dans la diagonale (d'en bas à gauche à en haut à droite), nous
+retrouvons la variance du traffic au fil des 24h. Nous avons les mêmes
+résultats que sur le graphique des courbes avec la moyenne et la
+variance globale : forte variance entre 23h et 3h et peu d'écarts à 5h
+et entre 10h et 18h .
+
+Pour le reste du graphique : la covariance entre deux heures différentes
+dit si elles varient ensemble d'un jour à l'autre : 
+
+-> covariance positive : plus le traffic est fort à l'heure s, plus il est fort à
+l'heure t.
+
+- Par exemple, le traffic à 6h-7h varie positivement avec le traffic à 20h-21h.
+
+
+-> inversement pour une covariance faible.
+
+- Le traffic entre 0h et 5h et entre 5h et 10h semblent varier négativement : Lorsque que le nombre
+de passagers entre 0h et 5h est haut, il est bas entre 5h et 10h dans la même journée. 
+
+- Même chose entre 0h-5h et 20h-21h
 
 ### Corrélation
 
 ```{r}
+cor_mat <- cor.fd(grille, taxi_fd)
+```
+
+```{r}
+pal <- colorRampPalette(brewer.pal(9, "YlOrRd"))
 persp(grille, grille, cor_mat, theta = 30, phi = 25,
       xlab = "heures", ylab = "heures", zlab = "corrélation")
 ```
 
 ```{r}
 filled.contour(grille, grille, cor_mat, color.palette = pal,
-               xlab = "heures", ylab = "heures")
+               xlab = "heures s", ylab = "heures t")
+```
+
+Lorsqu'on est proche de 1, les jours où le trafic est haut à l'heure s
+sont aussi hauts à l'heure t, de façon systématique. C'est le cas entre
+les heures 0h-5h et 11h-15h ainsi qu'entre 5h-11h et 17h-23h.
+
+Lorsqu'on est proche de 0, le traffic aux deux heures varie
+indépendamment l'une de l'autre. C'est le cas entre 0h-5h et 17h-23h et
+entre 5h-10h et 10h-15.
+
+Enfin, lorsqu'on est proche de 1, le traffic aux deux heures varie en
+sens inverse. C'est le cas entre 0h-5h et 5h-10h.
+
+En résumé, contrairement à la covariance, nous voyions ici un découpage
+des heures en 4 blocs : 0h-5h, 5h-11h, 11h-17h et 17h-23h, avec une
+forte corrélation entre 0h-5h et 11h-17h d'un côté et entre 5h-11h et
+17h-23h de l'autre. Il y un plus de passagers de taxis aux horaires
+5h-11h et 17h-23h avec les déplacements pour le travail, contrairement à
+un traffic plus calme entre 11h et 17h et entre 0h et 5h car les
+citoyens travaillent ou dorment à ces moments-là.
+
+## Clustering avec k-means
+
+### K = 2 : Semaine VS Week-end
+
+```{r}
+set.seed(124)
+coefs <- t(taxi_fd$coefs)
+K=2
+cl = kmeans(coefs,K,nstart=50)
+groupes <- cl$cluster
+```
+
+```{r}
+plot(taxi_fd, col = groupes, xlab = "Heure de la journée", ylab = "Nombre de passagers")
+title(paste("Classification en", K, "groupes"))
+```
+
+Dataframe informations avec groupes
+
+```{r}
+info <- data.frame(
+  date    = jours,
+  groupe  = factor(groupes),
+  jour    = factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi", "jeudi",
+                                               "vendredi", "samedi", "dimanche")),
+  mois    = factor(months(jours)),
+  we      = factor(ifelse(weekdays(jours) %in% c("samedi", "dimanche"), "week-end", "ouvré")),
+  # caractéristiques des courbes
+  moyenne = colMeans(Y),
+  maximum = apply(Y, 2, max),
+  heure_pic = heures[apply(Y, 2, which.max)],
+  amplitude = apply(Y, 2, function(y) diff(range(y)))
+)
+```
+
+Summary pour chaque groupe
+
+```{r}
+for (i in 1:K) {
+  cat("\n=========== Groupe", i, "===========\n")
+  print(summary(info[info$groupe == i, ]))
+}
+```
+
+Boxplot pour chaque groupe
+
+```{r}
+boxplot(heure_pic ~ groupe, data = info,
+        xlab = "Groupe", ylab = "Heure du pic",
+        main = "Heure du pic par groupe", col = "lightblue")
+```
+
+Répartition du nombre de passagers aux pics maximals
+
+```{r}
+ggplot(info, aes(x = groupe, y = maximum, colour = groupe)) +
+  geom_jitter(width = 0.15, height = 0, size = 2, alpha = 0.7) +
+  labs(x = "Groupe", y = "Valeur du pic maximal",
+       title = "Pic maximal de chaque journée, par groupe") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+En classant le jeu de données en 2 groupes, nous observons une
+séparation presque parfaite entre les jours de la semaine et ceux du
+weekend.
+
+Le groupe 1 contient tous les jours de semaine ("ouvré"), sauf 3. On
+remarque que la majorité de ces jours ont un pic maximal de passagers
+autour de 20h mais avec un nombre maximal de passagers plus étalé (entre
+17000 et 2900).
+
+Le groupe 2 contient tous les jours de weekend et 3 jours de semaine. Il
+serait intéressant de voir ce qui a pu se passer durant ces 3 jours pour
+comprendre leur comportement de weekend. Les jours de week_end ont, à
+l'inverse, leur pic maximal plus étalé au fil des heures mais avec un
+nombre maximal de passagers compacté (entre 21000 et 27000).
+
+### K = ?
+
+```{r}
+set.seed(124)
+coefs <- t(taxi_fd$coefs)
+K_=3
+cl2 = kmeans(coefs,K_,nstart=50)
+groupes2 <- cl2$cluster
+
+info2 <- data.frame(
+  date = jours,
+  groupe = factor(groupes2), 
+  jour = factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi",
+         "jeudi", "vendredi", "samedi", "dimanche")),
+  mois = factor(months(jours)), we = factor(ifelse(weekdays(jours) %in%
+         c("samedi", "dimanche"), "week-end", "ouvré")), # caractéristiques des courbes 
+  moyenne = colMeans(Y), maximum = apply(Y, 2, max),
+  heure_pic = heures[apply(Y, 2, which.max)], amplitude = apply(Y, 2, function(y)
+  diff(range(y))) )
+
+for (i in 1:K_) { 
+  cat("\n=========== Groupe", i, "===========\n")
+  print(summary(info2[info2$groupe == i, ]))
+}
+```
+
+### K = 7 : Lundi VS Mardi/Mercredi VS Jeudi/Vendredi VS Samedi VS Dimanche
+
+```{r}
+set.seed(124)
+coefs <- t(taxi_fd$coefs)
+K_=7
+cl2 = kmeans(coefs,K_,nstart=50)
+groupes2 <- cl2$cluster
+
+info2 <- data.frame(
+  date = jours,
+  groupe = factor(groupes2), 
+  jour = factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi",
+         "jeudi", "vendredi", "samedi", "dimanche")),
+  mois = factor(months(jours)), we = factor(ifelse(weekdays(jours) %in%
+         c("samedi", "dimanche"), "week-end", "ouvré")), # caractéristiques des courbes 
+  moyenne = colMeans(Y), maximum = apply(Y, 2, max),
+  heure_pic = heures[apply(Y, 2, which.max)], amplitude = apply(Y, 2, function(y)
+  diff(range(y))) )
+
+for (i in 1:K_) { 
+  cat("\n=========== Groupe", i, "===========\n")
+  print(summary(info2[info2$groupe == i, ]))
+}
+```
+
+### K = 7 : Lundi VS Mardi/Mercredi VS Jeudi/Vendredi VS Samedi VS Dimanche
+
+```{r}
+set.seed(124)
+coefs <- t(taxi_fd$coefs)
+K_=5
+cl2 = kmeans(coefs,K_,nstart=50)
+groupes2 <- cl2$cluster
+
+info2 <- data.frame(
+  date = jours,
+  groupe = factor(groupes2), 
+  jour = factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi",
+         "jeudi", "vendredi", "samedi", "dimanche")),
+  mois = factor(months(jours)), we = factor(ifelse(weekdays(jours) %in%
+         c("samedi", "dimanche"), "week-end", "ouvré")), # caractéristiques des courbes 
+  moyenne = colMeans(Y), maximum = apply(Y, 2, max),
+  heure_pic = heures[apply(Y, 2, which.max)], amplitude = apply(Y, 2, function(y)
+  diff(range(y))) )
+
+for (i in 1:K_) { 
+  cat("\n=========== Groupe", i, "===========\n")
+  print(summary(info2[info2$groupe == i, ]))
+}
 ```
