@@ -503,53 +503,11 @@ Décembre). Cela peut-être lié à plusieurs raisons :
 
 - vacances de fin d'années donc plus de touristes
 
+
+
 ## Corrélation
 
-## Covariance
-
-```{r}
-grille  <- seq(0, 24, length.out = 50)
-cov_mat <- eval.bifd(grille, grille, var.fd(taxi_fd))
-```
-
-```{r}
-persp(grille, grille, cov_mat, theta = 30, phi = 25,
-      xlab = "heures", ylab = "heures", zlab = "covariance")
-```
-
-```{r}
-pal <- colorRampPalette(brewer.pal(9, "YlOrRd"))
-filled.contour(grille, grille, cov_mat, color.palette = pal,
-               xlab = "heures s", ylab = "heures t")
-```
-
-Sur la diagonale (du bas à gauche vers le haut à droite), on lit la
-variance du trafic heure par heure. Elle est cohérente avec le graphique
-de la moyenne et de l'écart-type : forte variabilité en début de nuit
-(23h-3h) et faible variabilité à 5h et entre 10h et 18h.
-
-Hors de la diagonale, la covariance entre deux heures indique si leurs
-écarts à la moyenne vont dans le même sens d'un jour à l'autre :
-
-**Covariance positive :** lorsque le trafic est supérieur à sa moyenne à
-l'heure s, il tend à l'être aussi à l'heure t. Par exemple, le trafic de
-6h-8h varie dans le même sens que celui de 20h-21h.
-
-**Covariance négative :** lorsque le trafic est supérieur à sa moyenne à
-l'heure s, il tend à être inférieur à sa moyenne à l'heure t. Le trafic
-de 0h-5h semble ainsi varier en sens inverse de celui de 5h-10h et de
-20h-21h.
-
-**Covariance proche de 0 :** pas de lien linéaire entre les deux heures.
-Les covariances faibles autour de 10 h-18 h reflètent surtout la faible
-variance de cette plage.
-
-Ces oppositions s'expliquent probablement par le mélange de deux régimes
-de jours : les nuits actives caractérisent plutôt les week-ends, tandis
-que les pointes du matin et du soir caractérisent plutôt les jours
-ouvrés.
-
-### Corrélation
+Nous ne présentons pas la carte de covariance, car la corrélation en contient l'essentiel de la structure sous une forme normalisée. La corrélation est la covariance divisée par le produit des écarts-types aux deux heures considérées : elle conserve donc le signe et la structure de dépendance entre les heures (quelles plages varient ensemble, lesquelles s'opposent), mais elle est sans unité et toujours comprise entre -1 et 1. La seule information perdue est l'amplitude de la variabilité à chaque heure, que l'on retrouve déjà sur la courbe de l'écart-type fonctionnel.
 
 ```{r}
 cor_mat <- cor.fd(grille, taxi_fd)

@@ -86,8 +86,10 @@ cov_mat <- eval.bifd(grille, grille, var.fd(taxi_fd))
 
 ```{r}
 persp(grille, grille, cov_mat, theta = 30, phi = 25,
-     
+      xlab = "heures", ylab = "heures", zlab = "covariance")
+```
 
+```{r}
 pal <- colorRampPalette(brewer.pal(9, "YlOrRd"))
 filled.contour(grille, grille, cov_mat, color.palette = pal,
                xlab = "heures s", ylab = "heures t")
@@ -122,8 +124,9 @@ ouvrés.
 ## Corrélation
 
 ```{r}
-persp(grille, grille, cov_mat, theta = 30, phi = 25,
-      xlab = "heures", ylab = "heures", zlab = "covariance")
+pal <- colorRampPalette(brewer.pal(9, "YlOrRd"))
+persp(grille, grille, cor_mat, theta = 30, phi = 25,
+      xlab = "heures", ylab = "heures", zlab = "corrélation")
 ```
 
 ### K = 3 : Lundi-Mardi-Mercredi-Jeudi VS Vendredi-Samedi VS Dimanche
