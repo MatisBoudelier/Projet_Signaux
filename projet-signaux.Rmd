@@ -203,9 +203,9 @@ weekend : Nombre de passagers plus éparpillé dans la journée et baisse
 plus tardive dans la nuit le week-end. Cependant, les taxis ont
 globalement plus de passagers la semaine que durant le week-end.
 
-Dans ce rapport, nous analyserons plus en détail, à l'aide du lissage, de l'ACP et
-de la classification non supervisée, ces deux comparaisons : Différences
-entre les mois et Semaine VS Weekend.
+Dans ce rapport, nous analyserons plus en détail, à l'aide du lissage,
+de l'ACP et de la classification non supervisée, ces deux comparaisons :
+Différences entre les mois et Semaine VS Weekend.
 
 Commençons par un lissage des données par Moindres Carrés pénalisés.
 
@@ -348,12 +348,20 @@ fdPar_opt <- fdPar(base_opt, Lfdobj = 2, lambda = lambda_opt)
 lissage   <- smooth.basis(heures, Y, fdPar_opt)
 taxi_fd   <- lissage$fd
 
-mean(lissage$df)       
+plot(base_opt,
+     main = "Base de B-splines optimale :\nfonctions de base et nœuds intérieurs régulièrement espacés",
+     xlab = "Heure de la journée", ylab = "Valeur des fonctions de base")
+paste("Degrés de liberté :",mean(lissage$df))
 ```
 
-On obtient $\lambda_{opt} \approx 3{,}2\times 10^{-2}$, soit environ
-18,4 degrés de liberté effectifs pour 48 points par courbe, le lissage
-conserve la structure journalière tout en absorbant le bruit.
+Au final, nous avons fait un lissage des données :
+
+- sur une base de B-splines d'ordre 4 et composée de 25 fonctions de
+  bases. On a donc 21 noeuds intérieurs régulièrement espacés (comme on
+  peut le voir sur le graphique ci-dessus.
+
+- avec $\lambda_{opt} \approx 3{,}2\times 10^{-2}$, soit environ 22 degrés de 
+liberté effectifs pour 48 points par courbe, le lissage conserve la structure journalière tout en absorbant le bruit.
 
 ### Effet du paramètre de lissage
 
@@ -486,8 +494,8 @@ legend("bottomright", inset = c(0.1, 0.03), legend = noms[order_months_num], col
 
 Notre hypothèse de départ sur les mois semblent vérifiée. Même forme de
 courbe pour chaque mois mais avec une petite hausse dans la journée
-pendant les mois d'hiver (principalement Septembre, Octobre, Novembre et Décembre).
-Cela peut-être lié à plusieurs raisons :
+pendant les mois d'hiver (principalement Septembre, Octobre, Novembre et
+Décembre). Cela peut-être lié à plusieurs raisons :
 
 - baisse de la température donc moins envie de marcher
 
@@ -495,7 +503,7 @@ Cela peut-être lié à plusieurs raisons :
 
 - vacances de fin d'années donc plus de touristes
 
-## Covariance et Corrélation
+## Corrélation
 
 ## Covariance
 
@@ -515,18 +523,31 @@ filled.contour(grille, grille, cov_mat, color.palette = pal,
                xlab = "heures s", ylab = "heures t")
 ```
 
-Sur la diagonale (du bas à gauche vers le haut à droite), on lit la variance du trafic heure par heure. Elle est cohérente avec le graphique de la moyenne et de l'écart-type : forte variabilité en début de nuit (23h-3h) et faible variabilité à 5h et entre 10h et 18h.
+Sur la diagonale (du bas à gauche vers le haut à droite), on lit la
+variance du trafic heure par heure. Elle est cohérente avec le graphique
+de la moyenne et de l'écart-type : forte variabilité en début de nuit
+(23h-3h) et faible variabilité à 5h et entre 10h et 18h.
 
-Hors de la diagonale, la covariance entre deux heures indique si leurs écarts à 
-la moyenne vont dans le même sens d'un jour à l'autre :
+Hors de la diagonale, la covariance entre deux heures indique si leurs
+écarts à la moyenne vont dans le même sens d'un jour à l'autre :
 
-**Covariance positive :** lorsque le trafic est supérieur à sa moyenne à l'heure s, il tend à l'être aussi à l'heure t. Par exemple, le trafic de 6h-8h varie dans le même sens que celui de 20h-21h.
+**Covariance positive :** lorsque le trafic est supérieur à sa moyenne à
+l'heure s, il tend à l'être aussi à l'heure t. Par exemple, le trafic de
+6h-8h varie dans le même sens que celui de 20h-21h.
 
-**Covariance négative :** lorsque le trafic est supérieur à sa moyenne à l'heure s, il tend à être inférieur à sa moyenne à l'heure t. Le trafic de 0h-5h semble ainsi varier en sens inverse de celui de 5h-10h et de 20h-21h.
+**Covariance négative :** lorsque le trafic est supérieur à sa moyenne à
+l'heure s, il tend à être inférieur à sa moyenne à l'heure t. Le trafic
+de 0h-5h semble ainsi varier en sens inverse de celui de 5h-10h et de
+20h-21h.
 
-**Covariance proche de 0 :** pas de lien linéaire entre les deux heures. Les covariances faibles autour de 10 h-18 h reflètent surtout la faible variance de cette plage.
+**Covariance proche de 0 :** pas de lien linéaire entre les deux heures.
+Les covariances faibles autour de 10 h-18 h reflètent surtout la faible
+variance de cette plage.
 
-Ces oppositions s'expliquent probablement par le mélange de deux régimes de jours : les nuits actives caractérisent plutôt les week-ends, tandis que les pointes du matin et du soir caractérisent plutôt les jours ouvrés.
+Ces oppositions s'expliquent probablement par le mélange de deux régimes
+de jours : les nuits actives caractérisent plutôt les week-ends, tandis
+que les pointes du matin et du soir caractérisent plutôt les jours
+ouvrés.
 
 ### Corrélation
 
@@ -545,13 +566,24 @@ filled.contour(grille, grille, cor_mat, color.palette = pal,
                xlab = "heures s", ylab = "heures t")
 ```
 
-Une corrélation proche de +1 signifie que, lorsque le trafic est supérieur à sa moyenne à l'heure s, il tend aussi à l'être à l'heure t. C'est le cas entre 0h-5h et 11h-17h, ainsi qu'entre 5h-11h et 17h-24h.
+Une corrélation proche de +1 signifie que, lorsque le trafic est
+supérieur à sa moyenne à l'heure s, il tend aussi à l'être à l'heure t.
+C'est le cas entre 0h-5h et 11h-17h, ainsi qu'entre 5h-11h et 17h-24h.
 
-Une corrélation proche de 0 signifie que les deux heures varient indépendamment l'une de l'autre. C'est le cas entre 0h-5h et 17h-24h, et entre 5h-11h et 11h-17h.
+Une corrélation proche de 0 signifie que les deux heures varient
+indépendamment l'une de l'autre. C'est le cas entre 0h-5h et 17h-24h, et
+entre 5h-11h et 11h-17h.
 
-Une corrélation proche de -1 signifie que, lorsque le trafic est supérieur à sa moyenne à l'heure s, il tend à être inférieur à sa moyenne à l'heure t. C'est le cas entre 0h-5h et 5h-11h.
+Une corrélation proche de -1 signifie que, lorsque le trafic est
+supérieur à sa moyenne à l'heure s, il tend à être inférieur à sa
+moyenne à l'heure t. C'est le cas entre 0h-5h et 5h-11h.
 
-En résumé, contrairement à la covariance, la carte découpe la journée en quatre blocs (0h-5h, 5h-11h, 11h-17h, 17h-24h). Les blocs 0h-5h et 11h-17h varient ensemble, de même que 5h-11h et 17h-24h, et les deux groupes tendent à s'opposer. Cette structure évoque deux types de journées, par exemple jours ouvrés (pointes du matin et du soir) et week-ends (nuits et milieux de journée plus actifs).
+En résumé, contrairement à la covariance, la carte découpe la journée en
+quatre blocs (0h-5h, 5h-11h, 11h-17h, 17h-24h). Les blocs 0h-5h et
+11h-17h varient ensemble, de même que 5h-11h et 17h-24h, et les deux
+groupes tendent à s'opposer. Cette structure évoque deux types de
+journées, par exemple jours ouvrés (pointes du matin et du soir) et
+week-ends (nuits et milieux de journée plus actifs).
 
 ## Clustering avec k-means
 
@@ -616,13 +648,27 @@ ggplot(info, aes(x = groupe, y = maximum, colour = groupe)) +
   theme(legend.position = "none")
 ```
 
-En classant les jours en deux groupes (k = 2), on obtient une séparation presque parfaite entre jours ouvrés et week-ends : 212 jours sur 215 sont dans le groupe correspondant à leur type de jour. Le niveau moyen, l'amplitude et la répartition par mois sont similaires dans les deux groupes : la classification repose donc sur la forme des courbes, pas sur leur niveau.
+En classant les jours en deux groupes (k = 2), on obtient une séparation
+presque parfaite entre jours ouvrés et week-ends : 212 jours sur 215
+sont dans le groupe correspondant à leur type de jour. Le niveau moyen,
+l'amplitude et la répartition par mois sont similaires dans les deux
+groupes : la classification repose donc sur la forme des courbes, pas
+sur leur niveau.
 
-Le groupe 1 contient 151 jours, tous ouvrés (soit tous les jours ouvrés sauf 3). Leur pic maximal survient en soirée : la moitié des jours entre 19 h et 21 h, médiane à 19 h 30. Le nombre de passagers au pic varie de 12 000 à 30 000, la moitié des jours se situant entre 23 000 et 26 000.
+Le groupe 1 contient 151 jours, tous ouvrés (soit tous les jours ouvrés
+sauf 3). Leur pic maximal survient en soirée : la moitié des jours entre
+19 h et 21 h, médiane à 19 h 30. Le nombre de passagers au pic varie de
+12 000 à 30 000, la moitié des jours se situant entre 23 000 et 26 000.
 
-Le groupe 2 contient 64 jours : tous les week-ends et 3 jours ouvrés. Chez eux, le pic est le plus souvent à minuit (médiane à 0 h), les autres pics se situant en soirée. Le nombre de passagers au pic est légèrement plus élevé (médiane 26 100 contre 24 700), avec des valeurs extrêmes allant jusqu'à 39 000. La moitié des jours se situe entre 23 800 et 27 300.
+Le groupe 2 contient 64 jours : tous les week-ends et 3 jours ouvrés.
+Chez eux, le pic est le plus souvent à minuit (médiane à 0 h), les
+autres pics se situant en soirée. Le nombre de passagers au pic est
+légèrement plus élevé (médiane 26 100 contre 24 700), avec des valeurs
+extrêmes allant jusqu'à 39 000. La moitié des jours se situe entre 23
+800 et 27 300.
 
-Les 3 jours ouvrés classés avec les week-ends sont des jours au comportement atypique, probablement des jours fériés ou exceptionnels.
+Les 3 jours ouvrés classés avec les week-ends sont des jours au
+comportement atypique, probablement des jours fériés ou exceptionnels.
 
 ```{r}
 info[info$groupe == 2 & info$we == "ouvré", c("date", "jour", "maximum", "heure_pic")]
@@ -630,86 +676,30 @@ info[info$groupe == 2 & info$we == "ouvré", c("date", "jour", "maximum", "heure
 
 En effet, ce sont 3 jours férié :
 
-- Le premier est le 4 juillet, fête nationale des États-Unis (Independence Day).
+- Le premier est le 4 juillet, fête nationale des États-Unis
+  (Independence Day).
 
-- Le deuxième est le lundi 1er Septembre 2014, la fête du Travail américaine (Labor Day) qui a lieu chaque année le premier lundi de septembre.
+- Le deuxième est le lundi 1er Septembre 2014, la fête du Travail
+  américaine (Labor Day) qui a lieu chaque année le premier lundi de
+  septembre.
 
 - Le troisième est le 1er janvier, Nouvel An (New Year's Day).
 
-### K = ?
+### Et pour d'autres K ?
 
-```{r}
-set.seed(124)
-coefs <- t(taxi_fd$coefs)
-K_=3
-cl2 = kmeans(coefs,K_,nstart=50)
-groupes2 <- cl2$cluster
+Nous avons des découpages presque parfaits en prenant :
 
-info2 <- data.frame(
-  date = jours,
-  groupe = factor(groupes2), 
-  jour = factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi",
-         "jeudi", "vendredi", "samedi", "dimanche")),
-  mois = factor(months(jours)), we = factor(ifelse(weekdays(jours) %in%
-         c("samedi", "dimanche"), "week-end", "ouvré")), # caractéristiques des courbes 
-  moyenne = colMeans(Y), maximum = apply(Y, 2, max),
-  heure_pic = heures[apply(Y, 2, which.max)], amplitude = apply(Y, 2, function(y)
-  diff(range(y))) )
+- K = 3 : Lundi-Mardi-Mercredi-Jeudi VS Vendredi-Samedi VS Dimanche
 
-for (i in 1:K_) { 
-  cat("\n=========== Groupe", i, "===========\n")
-  print(summary(info2[info2$groupe == i, ]))
-}
-```
+- K = 5 : Lundi-Mardi-Mercredi VS Jeudi-Vendredi VS Samedi VS Dimanche
+  (+ un 5ème groupe mélange de tous les jours)
 
-### K = 7 : Lundi VS Mardi/Mercredi VS Jeudi/Vendredi VS Samedi VS Dimanche
+- K = 7 : Lundi VS Mardi/Mercredi VS Jeudi/Vendredi VS Samedi VS
+  Dimanche (+ un 5ème groupe mélange de tous les jours + un 6ème groupe
+  avec les 3 jours ouvrés 'atypiques')
 
-```{r}
-set.seed(124)
-coefs <- t(taxi_fd$coefs)
-K_=7
-cl2 = kmeans(coefs,K_,nstart=50)
-groupes2 <- cl2$cluster
-
-info2 <- data.frame(
-  date = jours,
-  groupe = factor(groupes2), 
-  jour = factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi",
-         "jeudi", "vendredi", "samedi", "dimanche")),
-  mois = factor(months(jours)), we = factor(ifelse(weekdays(jours) %in%
-         c("samedi", "dimanche"), "week-end", "ouvré")), # caractéristiques des courbes 
-  moyenne = colMeans(Y), maximum = apply(Y, 2, max),
-  heure_pic = heures[apply(Y, 2, which.max)], amplitude = apply(Y, 2, function(y)
-  diff(range(y))) )
-
-for (i in 1:K_) { 
-  cat("\n=========== Groupe", i, "===========\n")
-  print(summary(info2[info2$groupe == i, ]))
-}
-```
-
-### K = 7 : Lundi VS Mardi/Mercredi VS Jeudi/Vendredi VS Samedi VS Dimanche
-
-```{r}
-set.seed(124)
-coefs <- t(taxi_fd$coefs)
-K_=5
-cl2 = kmeans(coefs,K_,nstart=50)
-groupes2 <- cl2$cluster
-
-info2 <- data.frame(
-  date = jours,
-  groupe = factor(groupes2), 
-  jour = factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi",
-         "jeudi", "vendredi", "samedi", "dimanche")),
-  mois = factor(months(jours)), we = factor(ifelse(weekdays(jours) %in%
-         c("samedi", "dimanche"), "week-end", "ouvré")), # caractéristiques des courbes 
-  moyenne = colMeans(Y), maximum = apply(Y, 2, max),
-  heure_pic = heures[apply(Y, 2, which.max)], amplitude = apply(Y, 2, function(y)
-  diff(range(y))) )
-
-for (i in 1:K_) { 
-  cat("\n=========== Groupe", i, "===========\n")
-  print(summary(info2[info2$groupe == i, ]))
-}
-```
+La classification supervisée a permis de remarquer une sorte de
+récurrence au fil des journées : le lundi ressemble au mardi, qui
+ressemble au mercredi, etc, avec des différences qui empêche une
+similarité entre deux jours très éloignés. On retrouve aussi une
+séparation semaine/week-end qu'on a aussi retrouvé dans l'ACP.

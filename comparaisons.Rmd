@@ -3,6 +3,9 @@ title: "comparaisons"
 author: "Matis Boudelier"
 date: "2026-11-20"
 output: html_document
+editor_options: 
+  markdown: 
+    wrap: 72
 ---
 
 CHUNCK SUIVANT PEUT-ÊTRE A ENLEVER \### 3.Couleur par mois
@@ -19,10 +22,6 @@ legend("topright",                                     # Position ("topright", "
        )
 title("Nombre de passagers au fil de la journée (couleur par mois)")
 ```
-
-
-
-
 
 ### Graphique pour chaque mois
 
@@ -49,10 +48,12 @@ mtext("Nombre de passagers au fil des journées par mois", side = 3, outer = TRU
 par(mfrow = c(1, 1), oma = c(0, 0, 0, 0))
 ```
 
-A première vue, on peut voir une forme similaire pour la majorité des journées pour chaque mois mais avec une petite baisse globale sur les mois d'hiver.
-
+A première vue, on peut voir une forme similaire pour la majorité des
+journées pour chaque mois mais avec une petite baisse globale sur les
+mois d'hiver.
 
 ### Semaine VS wkend
+
 ```{r}
 # Jour de la semaine ($wday : 0 = dimanche ... 6 = samedi, indépendant de la langue)
 wday     <- as.POSIXlt(jours)$wday
@@ -70,7 +71,135 @@ lines(gr, rowMeans(eval.fd(gr, taxi_fd)), lwd = 3)
 ```
 
 Le lissage fait ressortir les motifs qui seront exploités dans la suite
+
 : creux nocturne vers 5h, pic de navette matinal marqué en semaine,
-plateau d'après-midi et pic du soir. Les week-ends se distinguent déjà
-nettement par une activité nocturne prolongée et l'absence de pic
-matinal.
+  plateau d'après-midi et pic du soir. Les week-ends se distinguent déjà
+  nettement par une activité nocturne prolongée et l'absence de pic
+  matinal.
+
+## Covariance
+
+```{r}
+grille  <- seq(0, 24, length.out = 50)
+cov_mat <- eval.bifd(grille, grille, var.fd(taxi_fd))
+```
+
+```{r}
+persp(grille, grille, cov_mat, theta = 30, phi = 25,
+     
+
+pal <- colorRampPalette(brewer.pal(9, "YlOrRd"))
+filled.contour(grille, grille, cov_mat, color.palette = pal,
+               xlab = "heures s", ylab = "heures t")
+```
+
+Sur la diagonale (du bas à gauche vers le haut à droite), on lit la
+variance du trafic heure par heure. Elle est cohérente avec le graphique
+de la moyenne et de l'écart-type : forte variabilité en début de nuit
+(23h-3h) et faible variabilité à 5h et entre 10h et 18h.
+
+Hors de la diagonale, la covariance entre deux heures indique si leurs
+écarts à la moyenne vont dans le même sens d'un jour à l'autre :
+
+**Covariance positive :** lorsque le trafic est supérieur à sa moyenne à
+l'heure s, il tend à l'être aussi à l'heure t. Par exemple, le trafic de
+6h-8h varie dans le même sens que celui de 20h-21h.
+
+**Covariance négative :** lorsque le trafic est supérieur à sa moyenne à
+l'heure s, il tend à être inférieur à sa moyenne à l'heure t. Le trafic
+de 0h-5h semble ainsi varier en sens inverse de celui de 5h-10h et de
+20h-21h.
+
+**Covariance proche de 0 :** pas de lien linéaire entre les deux heures.
+Les covariances faibles autour de 10 h-18 h reflètent surtout la faible
+variance de cette plage.
+
+Ces oppositions s'expliquent probablement par le mélange de deux régimes
+de jours : les nuits actives caractérisent plutôt les week-ends, tandis
+que les pointes du matin et du soir caractérisent plutôt les jours
+ouvrés.
+
+## Corrélation
+
+```{r}
+persp(grille, grille, cov_mat, theta = 30, phi = 25,
+      xlab = "heures", ylab = "heures", zlab = "covariance")
+```
+
+### K = 3 : Lundi-Mardi-Mercredi-Jeudi VS Vendredi-Samedi VS Dimanche
+
+```{r}
+set.seed(124)
+coefs <- t(taxi_fd$coefs)
+K_=3
+cl2 = kmeans(coefs,K_,nstart=50)
+groupes2 <- cl2$cluster
+
+info2 <- data.frame(
+  date = jours,
+  groupe = factor(groupes2), 
+  jour = factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi",
+         "jeudi", "vendredi", "samedi", "dimanche")),
+  mois = factor(months(jours)), we = factor(ifelse(weekdays(jours) %in%
+         c("samedi", "dimanche"), "week-end", "ouvré")), # caractéristiques des courbes 
+  moyenne = colMeans(Y), maximum = apply(Y, 2, max),
+  heure_pic = heures[apply(Y, 2, which.max)], amplitude = apply(Y, 2, function(y)
+  diff(range(y))) )
+
+for (i in 1:K_) { 
+  cat("\n=========== Groupe", i, "===========\n")
+  print(summary(info2[info2$groupe == i, ]))
+}
+```
+
+### K = 7 : Lundi VS Mardi/Mercredi VS Jeudi/Vendredi VS Samedi VS Dimanche
+
+```{r}
+set.seed(124)
+coefs <- t(taxi_fd$coefs)
+K_=7
+cl2 = kmeans(coefs,K_,nstart=50)
+groupes2 <- cl2$cluster
+
+info2 <- data.frame(
+  date = jours,
+  groupe = factor(groupes2), 
+  jour = factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi",
+         "jeudi", "vendredi", "samedi", "dimanche")),
+  mois = factor(months(jours)), we = factor(ifelse(weekdays(jours) %in%
+         c("samedi", "dimanche"), "week-end", "ouvré")), # caractéristiques des courbes 
+  moyenne = colMeans(Y), maximum = apply(Y, 2, max),
+  heure_pic = heures[apply(Y, 2, which.max)], amplitude = apply(Y, 2, function(y)
+  diff(range(y))) )
+
+for (i in 1:K_) { 
+  cat("\n=========== Groupe", i, "===========\n")
+  print(summary(info2[info2$groupe == i, ]))
+}
+```
+
+### K = 5 : Lundi-Mardi-Mercredi VS Jeudi-Vendredi VS Samedi VS Dimanche
+
+```{r}
+set.seed(124)
+coefs <- t(taxi_fd$coefs)
+K_=5
+cl2 = kmeans(coefs,K_,nstart=50)
+groupes2 <- cl2$cluster
+
+info2 <- data.frame(
+  date = jours,
+  groupe = factor(groupes2), 
+  jour = factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi",
+         "jeudi", "vendredi", "samedi", "dimanche")),
+  mois = factor(months(jours)), we = factor(ifelse(weekdays(jours) %in%
+         c("samedi", "dimanche"), "week-end", "ouvré")), # caractéristiques des courbes 
+  moyenne = colMeans(Y), maximum = apply(Y, 2, max),
+  heure_pic = heures[apply(Y, 2, which.max)], amplitude = apply(Y, 2, function(y)
+  diff(range(y))) )
+
+for (i in 1:K_) { 
+  cat("\n=========== Groupe", i, "===========\n")
+  print(summary(info2[info2$groupe == i, ]))
+}
+```
