@@ -304,19 +304,6 @@ data.frame(
 D'après le graphique, une base de B-splines semblent être plus
 intéressant.
 
-```{r}
-plot(base_opt, xlab = "Heure de la journée", ylab = "",
-     main = paste0("Base de B-splines (nbasis = ", base_opt$nbasis, ")"))
-```
-
-Chaque courbe est une fonction de base. Elles sont locales : chacune ne
-vaut autre chose que zéro que sur quelques heures consécutives. C'est
-exactement ce qui manque à la base de Fourier, dont chaque terme agit
-sur toute la journée. Une journée de trafic ayant des phases très
-différentes (nuit creuse, montée du matin, pic du soir), des bases
-locales permettent d'ajuster chaque phase sans déformer les autres, ce
-qui explique le GCV plus faible obtenu ci-dessus.
-
 ### Choix de $\lambda$ par validation croisée généralisée (GCV)
 
 ```{r}
