@@ -517,6 +517,7 @@ la variabilité à chaque heure, que l'on retrouve déjà sur la courbe de
 l'écart-type fonctionnel.
 
 ```{r}
+grille  <- seq(0, 24, length.out = 50)
 cor_mat <- cor.fd(grille, taxi_fd)
 ```
 
@@ -779,6 +780,96 @@ En effet, ce sont 3 jours férié :
   septembre.
 
 - Le troisième est le 1er janvier, Nouvel An (New Year's Day).
+
+### K-means sur les scores de l'ACP
+
+Le k-means ci-dessus travaille sur les coefficients de B-splines. Ce
+n'est pas tout à fait la bonne distance : les B-splines ne sont pas
+orthonormées, donc la distance euclidienne entre deux vecteurs de
+coefficients n'est pas la distance $L^2$ entre les deux courbes, elle en
+est une version déformée par la matrice de Gram de la base. Les
+harmoniques de l'ACP, elles, sont orthonormées par construction : la
+distance euclidienne entre deux vecteurs de scores est exactement la
+distance $L^2$ entre les courbes centrées, restreinte aux harmoniques
+retenues. Classer sur les scores est donc à la fois plus correct et plus
+simple, puisqu'on passe de 25 coordonnées à 2.
+
+```{r}
+scores12 <- acp$scores[, 1:2]
+
+set.seed(124)
+wss <- sapply(1:8, function(k) kmeans(scores12, k, nstart = 50)$tot.withinss)
+
+plot(1:8, wss, type = "b", pch = 19,
+     xlab = "nombre de groupes K", ylab = "inertie intra-classe",
+     main = "Inertie intra-classe sur le plan (CP1, CP2)")
+```
+
+La décroissance est forte jusqu'à K = 2 puis se casse : passer de 1 à 2
+groupes fait chuter l'inertie intra-classe, les K suivants n'apportent
+que des gains réguliers et modestes. Le coude confirme donc K = 2 comme
+découpage principal, ce qui rejoint la séparation lue sur le nuage des
+scores.
+
+```{r}
+set.seed(124)
+K_acp  <- 2
+cl_acp <- kmeans(scores12, K_acp, nstart = 50)
+gr_acp <- cl_acp$cluster
+
+plot(scores12, pch = 19, col = gr_acp,
+     xlab = "CP1", ylab = "CP2",
+     main = paste("k-means sur les scores de l'ACP, K =", K_acp))
+points(cl_acp$centers, pch = 4, cex = 2, lwd = 3)
+legend("topright", bty = "n", pch = c(19, 19, 4), pt.lwd = c(1, 1, 3),
+       col = c(palette()[1:K_acp], "black"),
+       legend = c(paste("groupe", 1:K_acp), "centres"))
+```
+
+La frontière entre les deux groupes est essentiellement verticale dans
+ce plan : elle sépare les journées selon CP2, donc selon le contraste
+entre heures de nuit et heures de pointe, et non selon CP1, le niveau
+global. Le k-means retrouve donc de lui-même l'axe que nous avions
+identifié comme porteur de l'opposition semaine / week-end.
+
+```{r}
+plot(taxi_fd, col = gr_acp, xlab = "Heure de la journée",
+     ylab = "Nombre de passagers")
+title(paste("Courbes colorées par le k-means sur l'ACP, K =", K_acp))
+```
+
+```{r}
+table(acp = gr_acp, we = info$we)
+table(coefficients = groupes, acp = gr_acp)
+```
+
+Le premier tableau croise les groupes avec le type de jour, le second
+les compare au k-means sur les coefficients de la section précédente.
+Les deux classifications donnent pratiquement la même partition : la
+réduction à deux dimensions ne perd donc rien de ce qui sépare les
+journées, et la quasi-totalité de la variabilité restante est du bruit
+vis-à-vis de cette séparation. L'étiquetage des groupes (1 et 2) peut en
+revanche être permuté d'une méthode à l'autre, le k-means ne fixant pas
+l'ordre des classes.
+
+```{r}
+set.seed(124)
+cl_acp3 <- kmeans(scores12, 3, nstart = 50)
+
+plot(scores12, pch = 19, col = cl_acp3$cluster,
+     xlab = "CP1", ylab = "CP2", main = "k-means sur les scores de l'ACP, K = 3")
+points(cl_acp3$centers, pch = 4, cex = 2, lwd = 3)
+
+table(groupe = cl_acp3$cluster, jour = info$jour)
+```
+
+Avec trois groupes, la coupure supplémentaire se fait cette fois le long
+de CP1 : le bloc des jours ouvrés se divise selon le niveau de trafic,
+en journées chargées et journées plus calmes, à forme comparable. Le
+tableau croisé avec le jour de la semaine montre comment ces groupes se
+répartissent. On lit directement sur ce plan ce que les summaries de la
+section précédente donnaient de façon dispersée : le premier découpage
+suit la forme de la journée, le second son niveau.
 
 ### Et pour d'autres K ?
 
