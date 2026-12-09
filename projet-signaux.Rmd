@@ -304,6 +304,19 @@ data.frame(
 D'après le graphique, une base de B-splines semblent être plus
 intéressant.
 
+```{r}
+plot(base_opt, xlab = "Heure de la journée", ylab = "",
+     main = paste0("Base de B-splines (nbasis = ", base_opt$nbasis, ")"))
+```
+
+Chaque courbe est une fonction de base. Elles sont locales : chacune ne
+vaut autre chose que zéro que sur quelques heures consécutives. C'est
+exactement ce qui manque à la base de Fourier, dont chaque terme agit
+sur toute la journée. Une journée de trafic ayant des phases très
+différentes (nuit creuse, montée du matin, pic du soir), des bases
+locales permettent d'ajuster chaque phase sans déformer les autres, ce
+qui explique le GCV plus faible obtenu ci-dessus.
+
 ### Choix de $\lambda$ par validation croisée généralisée (GCV)
 
 ```{r}
@@ -503,11 +516,6 @@ cov_mat <- eval.bifd(grille, grille, var.fd(taxi_fd))
 ```
 
 ```{r}
-persp(grille, grille, cov_mat, theta = 30, phi = 25,
-      xlab = "heures", ylab = "heures", zlab = "covariance")
-```
-
-```{r}
 pal <- colorRampPalette(brewer.pal(9, "YlOrRd"))
 filled.contour(grille, grille, cov_mat, color.palette = pal,
                xlab = "heures s", ylab = "heures t")
@@ -520,18 +528,19 @@ variance globale : forte variance entre 23h et 3h et peu d'écarts à 5h
 et entre 10h et 18h .
 
 Pour le reste du graphique : la covariance entre deux heures différentes
-dit si elles varient ensemble d'un jour à l'autre : 
+dit si elles varient ensemble d'un jour à l'autre :
 
--> covariance positive : plus le traffic est fort à l'heure s, plus il est fort à
-l'heure t.
+-\> covariance positive : plus le traffic est fort à l'heure s, plus il
+est fort à l'heure t.
 
-- Par exemple, le traffic à 6h-7h varie positivement avec le traffic à 20h-21h.
+- Par exemple, le traffic à 6h-7h varie positivement avec le traffic à
+  20h-21h.
 
+-\> inversement pour une covariance faible.
 
--> inversement pour une covariance faible.
-
-- Le traffic entre 0h et 5h et entre 5h et 10h semblent varier négativement : Lorsque que le nombre
-de passagers entre 0h et 5h est haut, il est bas entre 5h et 10h dans la même journée. 
+- Le traffic entre 0h et 5h et entre 5h et 10h semblent varier
+  négativement : Lorsque que le nombre de passagers entre 0h et 5h est
+  haut, il est bas entre 5h et 10h dans la même journée.
 
 - Même chose entre 0h-5h et 20h-21h
 
@@ -543,8 +552,6 @@ cor_mat <- cor.fd(grille, taxi_fd)
 
 ```{r}
 pal <- colorRampPalette(brewer.pal(9, "YlOrRd"))
-persp(grille, grille, cor_mat, theta = 30, phi = 25,
-      xlab = "heures", ylab = "heures", zlab = "corrélation")
 ```
 
 ```{r}
@@ -570,6 +577,134 @@ forte corrélation entre 0h-5h et 11h-17h d'un côté et entre 5h-11h et
 5h-11h et 17h-23h avec les déplacements pour le travail, contrairement à
 un traffic plus calme entre 11h et 17h et entre 0h et 5h car les
 citoyens travaillent ou dorment à ces moments-là.
+
+## ACP fonctionnelle
+
+La corrélation décrivent les liens entre heures deux à
+deux, ce qui devient vite difficile à lire. L'ACP fonctionnelle résume
+la même information autrement : elle cherche les quelques profils de
+variation, appelés harmoniques, qui expliquent l'essentiel des écarts
+entre les 215 journées, et donne à chaque journée un score sur chacun de
+ces profils.
+
+### Part de variance expliquée
+```{r}
+acp <- pca.fd(taxi_fd, nharm = 4, centerfns = TRUE)
+
+data.frame(
+  harmonique    = 1:4,
+  valeur_propre = round(acp$values[1:4], 1),
+  variance      = round(acp$varprop, 3),
+  cumulee       = round(cumsum(acp$varprop), 3)
+)
+```
+
+La colonne `variance` donne la part de variabilité portée par chaque
+harmonique, la colonne `cumulee` le total atteint en gardant les
+premières. Les deux premières harmoniques suffisent déjà à résumer la
+très grande majorité de la variabilité des journées : un espace de
+dimension 2 remplace donc les 48 mesures initiales presque sans perte.
+
+```{r}
+plot(acp$varprop, type = "b", pch = 19,
+     xlab = "harmonique", ylab = "part de variance expliquée")
+```
+
+L'éboulis confirme le tableau : la décroissance est brutale entre la
+première et la deuxième harmonique, puis le profil s'aplatit. Le coude
+situe le nombre d'harmoniques à retenir, les suivantes n'apportant
+qu'une variabilité résiduelle. Nous gardons donc les deux premières pour
+interpréter les journées.
+
+### Lecture des deux premières harmoniques
+
+```{r}
+plot(acp, harm = 1)
+```
+
+La première harmonique est positive sur presque toute la journée : elle
+oppose les journées globalement chargées aux journées globalement
+calmes, sans changer la forme du profil. Un score élevé sur CP1
+correspond donc à une journée où le trafic est élevé à toutes les
+heures, et un score négatif à une journée creuse d'un bout à l'autre.
+C'est l'effet de niveau, et il explique à lui seul la plus grande part
+de la variance.
+
+```{r}
+plot(acp, harm = 2)
+```
+
+La deuxième harmonique change de signe au cours de la journée : elle
+oppose les heures de nuit et de fin de soirée aux heures de pointe
+ouvrables du matin et de la fin d'après-midi. Elle décrit donc un
+déplacement du trafic dans la journée plutôt qu'une hausse d'ensemble,
+et c'est précisément le contraste repéré sur le graphique semaine contre
+week-end en début de rapport.
+
+### Scores des journées
+
+```{r}
+sem <- factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi",
+                                          "jeudi", "vendredi", "samedi", "dimanche"))
+
+plot(acp$scores[, 1], acp$scores[, 2], pch = 19, col = sem,
+     xlab = "CP1", ylab = "CP2", main = "Scores des 215 journées")
+legend("topright", bty = "n", pch = 19, cex = 0.8,
+       col = 1:nlevels(sem), legend = levels(sem))
+```
+
+Chaque point est une journée, placée selon son niveau global (CP1) et
+son contraste nuit / heures de pointe (CP2). La couleur, qui n'a pas
+servi à construire les axes, sépare nettement les groupes : les samedis
+et dimanches se regroupent d'un côté de l'axe CP2, les jours ouvrés de
+l'autre, les vendredis se plaçant souvent entre les deux. Le jour de la
+semaine est donc bien le facteur structurant du trafic, et il est
+retrouvé sans jamais avoir été donné à l'ACP.
+
+```{r}
+scores <- data.frame(
+  date = jours,
+  jour = weekdays(jours),
+  CP1  = acp$scores[, 1],
+  CP2  = acp$scores[, 2],
+  CP3  = acp$scores[, 3]
+)
+
+head(scores)
+```
+
+Ce tableau conserve les coordonnées de chaque journée. Il permet de
+revenir aux dates : repérer les journées extrêmes sur un axe, ou
+retrouver à quelle date correspond un point isolé du nuage.
+
+### Cercle des corrélations
+
+```{r}
+cor1 <- apply(Y, 1, function(v) cor(v, acp$scores[, 1]))
+cor2 <- apply(Y, 1, function(v) cor(v, acp$scores[, 2]))
+
+plot(0, 0, type = "n", xlim = c(-1, 1), ylim = c(-1, 1), asp = 1,
+     xlab = paste0("CP1 (", round(100 * acp$varprop[1], 1), "%)"),
+     ylab = paste0("CP2 (", round(100 * acp$varprop[2], 1), "%)"),
+     main = "Cercle des corrélations")
+symbols(0, 0, circles = 1, inches = FALSE, add = TRUE)
+abline(h = 0, v = 0, lty = 3)
+
+arrows(0, 0, cor1, cor2, length = 0.05, col = viridis(length(heures)))
+text(cor1, cor2, labels = ifelse(heures %% 3 == 0, paste0(heures, "h"), ""),
+     cex = 0.7, pos = 4)
+```
+
+Chaque flèche est une heure de la journée, corrélée aux deux premières
+composantes. Les flèches longues désignent les heures bien représentées
+par le plan : ce sont elles qui portent l'information. Deux flèches
+voisines correspondent à des heures qui varient ensemble d'un jour à
+l'autre, deux flèches opposées à des heures qui s'opposent. On retrouve
+ainsi les blocs horaires déjà lus sur la matrice de corrélation : les
+heures creuses de la nuit d'un côté, les heures de pointe ouvrables de
+l'autre, séparées le long de l'axe CP2, tandis que l'axe CP1 est tiré
+dans le même sens par presque toutes les heures, ce qui confirme son
+rôle de niveau global.
 
 ## Clustering avec k-means
 
@@ -727,30 +862,3 @@ for (i in 1:K_) {
 }
 ```
 
-```{r}
-acp <- pca.fd(taxi_fd, nharm = 4, centerfns = TRUE)
-round(acp$varprop, 3)
-cumsum(round(acp$varprop, 3))
-```
-
-```{r}
-plot(acp$varprop, type = "b", pch = 19,
-     xlab = "harmonique", ylab = "part de variance expliquée")
-```
-
-```{r}
-# par(mfrow = c(1, 2))
-plot(acp, harm = 2)
-plot(acp, harm = 1)
-# par(mfrow = c(1, 1))
-```
-
-```{r}
-sem <- factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi",
-                                          "jeudi", "vendredi", "samedi", "dimanche"))
-
-plot(acp$scores[, 1], acp$scores[, 2], pch = 19, col = sem,
-     xlab = "CP1", ylab = "CP2", main = "Scores des 215 journées")
-legend("topright", bty = "n", pch = 19, cex = 0.8,
-       col = 1:nlevels(sem), legend = levels(sem))
-```
