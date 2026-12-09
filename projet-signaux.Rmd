@@ -522,12 +522,6 @@ cor_mat <- cor.fd(grille, taxi_fd)
 ```
 
 ```{r}
-pal <- colorRampPalette(brewer.pal(9, "YlOrRd"))
-persp(grille, grille, cor_mat, theta = 30, phi = 25,
-      xlab = "heures", ylab = "heures", zlab = "corrélation")
-```
-
-```{r}
 filled.contour(grille, grille, cor_mat, color.palette = pal,
                xlab = "heures s", ylab = "heures t")
 ```
