@@ -351,7 +351,6 @@ taxi_fd   <- lissage$fd
 plot(base_opt,
      main = "Base de B-splines optimale :\nfonctions de base et nœuds intérieurs régulièrement espacés",
      xlab = "Heure de la journée", ylab = "Valeur des fonctions de base")
-paste("Degrés de liberté :",mean(lissage$df))
 ```
 
 Au final, nous avons fait un lissage des données :
@@ -360,9 +359,7 @@ Au final, nous avons fait un lissage des données :
   bases. On a donc 21 noeuds intérieurs régulièrement espacés (comme on
   peut le voir sur le graphique ci-dessus.
 
-- avec $\lambda_{opt} \approx 3{,}2\times 10^{-2}$, soit environ 22
-  degrés de liberté effectifs pour 48 points par courbe, le lissage
-  conserve la structure journalière tout en absorbant le bruit.
+- par Moindres Carrés Pénalisés avec pour paramètre de pénalité : $\lambda_{opt} \approx 0.01$
 
 ### Effet du paramètre de lissage
 
@@ -393,15 +390,17 @@ colors_day <- as.numeric(data$Day)
 
 plot(data$Hour_posix, data$value, col = colors_day, xaxt = "n", xlab = "Heure de la journée", ylab = "Nombre de passagers")
 axis.POSIXct(1, at = seq(min(data$Hour_posix), max(data$Hour_posix), by = "1 hour"), format = "%H:%M:%S")
-title("Nombre de passagers au fil de chaque journée")
+title("Données brutes")
 
 
 plot(taxi_fd, xlab = "Heure de la journée", ylab = "Nombre de passagers",
-     main = "215 courbes journalières lissées")
+     main = "Données lissées")
 ```
 
-L'objet `taxi_fd` obtenu ici sert de point de départ à **toutes** les
-sections suivantes : moyenne et variance, covariance et corrélation, ACP
+
+
+L'objet `taxi_fd` obtenu ici sert de point de départ à toutes les
+sections suivantes : moyenne, variance, corrélation, ACP
 fonctionnelle et classification non supervisée.
 
 ## Moyenne et Variance
@@ -429,15 +428,15 @@ sd_taxi = sd.fd(taxi_fd) #ecart-type (objet fonctionnel fd)
 ```
 
 ```{r}
-plot(taxi_fd,col="gray",xlab="Heure de la journée",ylab="Nombre de passagers", main = "Moyenne fonctionnelle et intervalle de majorité")
+plot(taxi_fd,col="gray",xlab="Heure de la journée",ylab="Nombre de passagers", main = "Moyenne fonctionnelle et écart-type")
 lines(mean_taxi,lwd=2)
 lines(mean_taxi+2*sd_taxi,lwd=2,col=4,lty=2)
 lines(mean_taxi-2*sd_taxi,lwd=2,col=4,lty=2)
 ```
 
-Il y a une très grande variance entre 23h et 3h du matin, ainsi qu'entre
+Il y a une très grande variance du traffic entre 23h et 3h du matin, ainsi qu'entre
 7h et 9h. Ces grands écarts doivent être dûs aux différences entre les
-jours de semaine avec un baisse plus tôt en fin de soirée et les
+jours de semaine avec une baisse plus tôt en fin de soirée et les
 week-end où les taxis continuent à rouler jusqu'à 7h.
 
 Au contraire, à 5h et entre 10h et 18h, le nombre de passagers reste
@@ -495,7 +494,7 @@ legend("bottomright", inset = c(0.1, 0.03), legend = noms[order_months_num], col
 
 Notre hypothèse de départ sur les mois semblent vérifiée. Même forme de
 courbe pour chaque mois mais avec une petite hausse dans la journée
-pendant les mois d'hiver (principalement Septembre, Octobre, Novembre et
+pendant les mois d'automne-hiver (principalement Septembre, Octobre, Novembre et
 Décembre). Cela peut-être lié à plusieurs raisons :
 
 - baisse de la température donc moins envie de marcher
@@ -522,6 +521,7 @@ cor_mat <- cor.fd(grille, taxi_fd)
 ```
 
 ```{r}
+pal <- colorRampPalette(brewer.pal(9, "YlOrRd"))
 filled.contour(grille, grille, cor_mat, color.palette = pal,
                xlab = "heures s", ylab = "heures t")
 ```
@@ -547,12 +547,11 @@ week-ends (nuits et milieux de journée plus actifs).
 
 ## ACP fonctionnelle
 
-La covariance et la corrélation décrivent les liens entre heures deux à
-deux, ce qui devient vite difficile à lire. L'ACP fonctionnelle résume
-la même information autrement : elle cherche les quelques profils de
-variation, appelés harmoniques, qui expliquent l'essentiel des écarts
-entre les 215 journées, et donne à chaque journée un score sur chacun de
-ces profils.
+La corrélation décrit les liens entre heures deux à deux, ce qui devient
+vite difficile à lire. L'ACP fonctionnelle résume la même information
+autrement : elle cherche les quelques profils de variation, appelés
+harmoniques, qui expliquent l'essentiel des écarts entre les 215
+journées, et donne à chaque journée un score sur chacun de ces profils.
 
 ### Part de variance expliquée
 
@@ -571,7 +570,7 @@ La colonne `variance` donne la part de variabilité portée par chaque
 harmonique, la colonne `cumulee` le total atteint en gardant les
 premières. Les deux premières harmoniques suffisent déjà à résumer la
 très grande majorité de la variabilité des journées : un espace de
-dimension 2 remplace donc les 48 mesures initiales presque sans perte.
+dimension 2 remplace donc les 48 mesures initiales avec peu perte.
 
 ```{r}
 plot(acp$varprop, type = "b", pch = 19,
@@ -591,24 +590,22 @@ interpréter les journées.
 plot(acp, harm = 1)
 ```
 
-La première harmonique est positive sur presque toute la journée : elle
-oppose les journées globalement chargées aux journées globalement
-calmes, sans changer la forme du profil. Un score élevé sur CP1
-correspond donc à une journée où le trafic est élevé à toutes les
-heures, et un score négatif à une journée creuse d'un bout à l'autre.
-C'est l'effet de niveau, et il explique à lui seul la plus grande part
+La première harmonique oppose les heures de nuit et de fin de soirée aux heures de pointe
+ouvrables du matin et de la fin d'après-midi. Elle décrit donc un
+déplacement du trafic dans la journée plutôt qu'une hausse d'ensemble,
+et c'est précisément le contraste repéré sur le graphique semaine contre
+week-end en début de rapport. Il explique à lui seul la plus grande part
 de la variance.
 
 ```{r}
 plot(acp, harm = 2)
 ```
 
-La deuxième harmonique change de signe au cours de la journée : elle
-oppose les heures de nuit et de fin de soirée aux heures de pointe
-ouvrables du matin et de la fin d'après-midi. Elle décrit donc un
-déplacement du trafic dans la journée plutôt qu'une hausse d'ensemble,
-et c'est précisément le contraste repéré sur le graphique semaine contre
-week-end en début de rapport.
+La deuxième harmonique, quand à elle, oppose les journées globalement chargées aux journées globalement
+calmes, sans changer la forme du profil. Un score élevé sur CP2
+correspond donc à une journée où le trafic est élevé à toutes les
+heures, et un score négatif à une journée creuse d'un bout à l'autre.
+C'est l'effet de niveau.
 
 ### Scores des journées
 
@@ -622,29 +619,14 @@ legend("topright", bty = "n", pch = 19, cex = 0.8,
        col = 1:nlevels(sem), legend = levels(sem))
 ```
 
-Chaque point est une journée, placée selon son niveau global (CP1) et
-son contraste nuit / heures de pointe (CP2). La couleur, qui n'a pas
+Chaque point est une journée, placée selon son contraste nuit / heures de pointe (CP1) et
+son niveau global (CP2). La couleur, qui n'a pas
 servi à construire les axes, sépare nettement les groupes : les samedis
-et dimanches se regroupent d'un côté de l'axe CP2, les jours ouvrés de
+et dimanches se regroupent d'un côté de l'axe CP1, les jours ouvrés de
 l'autre, les vendredis se plaçant souvent entre les deux. Le jour de la
 semaine est donc bien le facteur structurant du trafic, et il est
-retrouvé sans jamais avoir été donné à l'ACP.
-
-```{r}
-scores <- data.frame(
-  date = jours,
-  jour = weekdays(jours),
-  CP1  = acp$scores[, 1],
-  CP2  = acp$scores[, 2],
-  CP3  = acp$scores[, 3]
-)
-
-head(scores)
-```
-
-Ce tableau conserve les coordonnées de chaque journée. Il permet de
-revenir aux dates : repérer les journées extrêmes sur un axe, ou
-retrouver à quelle date correspond un point isolé du nuage.
+retrouvé sans jamais avoir été donné à l'ACP. De plus, on retrouve une forme de 
+récurence sur les jours. Chaque jour ressemble au précédent et au suivant.
 
 ### Cercle des corrélations
 
@@ -664,18 +646,31 @@ text(cor1, cor2, labels = ifelse(heures %% 3 == 0, paste0(heures, "h"), ""),
      cex = 0.7, pos = 4)
 ```
 
-Chaque flèche est une heure de la journée, corrélée aux deux premières
+Chaque flèche est une demi heure de la journée (les 48 mesures), corrélée aux deux premières
 composantes. Les flèches longues désignent les heures bien représentées
 par le plan : ce sont elles qui portent l'information. Deux flèches
 voisines correspondent à des heures qui varient ensemble d'un jour à
 l'autre, deux flèches opposées à des heures qui s'opposent. On retrouve
 ainsi les blocs horaires déjà lus sur la matrice de corrélation : les
 heures creuses de la nuit d'un côté, les heures de pointe ouvrables de
-l'autre, séparées le long de l'axe CP2, tandis que l'axe CP1 est tiré
+l'autre, séparées le long de l'axe CP1, tandis que l'axe CP2 est tiré
 dans le même sens par presque toutes les heures, ce qui confirme son
 rôle de niveau global.
 
 ## Clustering avec k-means
+
+```{r}
+set.seed(124)
+wss_k <- sapply(1:8, function(k) kmeans(taxi_fd$coefs, k, nstart = 50)$tot.withinss)
+
+plot(1:8, wss_k, type = "b", pch = 19,
+     xlab = "nombre de groupes K", ylab = "inertie intra-classe",
+     main = "Inertie intra-classe sur le plan")
+```
+La décroissance est forte jusqu'à K = 2 puis s'affaibli : passer de 1 à 2
+groupes fait chuter l'inertie intra-classe, les K suivants n'apportent
+que des gains réguliers et modestes. Le coude confirme donc K = 2 comme
+découpage principal.
 
 ### K = 2 : Semaine VS Week-end
 
@@ -775,6 +770,25 @@ En effet, ce sont 3 jours férié :
 
 - Le troisième est le 1er janvier, Nouvel An (New Year's Day).
 
+### Et pour d'autres K ?
+
+Nous avons des découpages presque parfaits en prenant :
+
+- K = 3 : Lundi-Mardi-Mercredi-Jeudi VS Vendredi-Samedi VS Dimanche
+
+- K = 5 : Lundi-Mardi-Mercredi VS Jeudi-Vendredi VS Samedi VS Dimanche
+  (+ un 5ème groupe mélange de tous les jours)
+
+- K = 7 : Lundi VS Mardi/Mercredi VS Jeudi/Vendredi VS Samedi VS
+  Dimanche (+ un 5ème groupe mélange de tous les jours + un 6ème groupe
+  avec les 3 jours ouvrés 'atypiques')
+
+La classification supervisée a permis de remarquer une sorte de
+récurrence au fil des journées : le lundi ressemble au mardi, qui
+ressemble au mercredi, etc, avec des différences qui empêche une
+similarité entre deux jours très éloignés. On retrouve aussi une
+séparation semaine/week-end qu'on a aussi retrouvé dans l'ACP.
+
 ### K-means sur les scores de l'ACP
 
 Le k-means ci-dessus travaille sur les coefficients de B-splines. Ce
@@ -821,8 +835,8 @@ legend("topright", bty = "n", pch = c(19, 19, 4), pt.lwd = c(1, 1, 3),
 ```
 
 La frontière entre les deux groupes est essentiellement verticale dans
-ce plan : elle sépare les journées selon CP2, donc selon le contraste
-entre heures de nuit et heures de pointe, et non selon CP1, le niveau
+ce plan : elle sépare les journées selon CP1, donc selon le contraste
+entre heures de nuit et heures de pointe, et non selon CP2, le niveau
 global. Le k-means retrouve donc de lui-même l'axe que nous avions
 identifié comme porteur de l'opposition semaine / week-end.
 
@@ -842,9 +856,37 @@ les compare au k-means sur les coefficients de la section précédente.
 Les deux classifications donnent pratiquement la même partition : la
 réduction à deux dimensions ne perd donc rien de ce qui sépare les
 journées, et la quasi-totalité de la variabilité restante est du bruit
-vis-à-vis de cette séparation. L'étiquetage des groupes (1 et 2) peut en
-revanche être permuté d'une méthode à l'autre, le k-means ne fixant pas
-l'ordre des classes.
+vis-à-vis de cette séparation. D'après ces deux tableaux, 3 des 5 jours ouvrés du groupe 2 (week-end)
+faisaient déjà partie du groupe 2 (toujours week-end) dans le kmeans sur les coefficients
+de B-splines. Regardons donc quelles sont les deux autres journées mises dans le groupe 2 dans le kmeans actuel.
+
+```{r}
+info2 <- data.frame(
+  date    = jours,
+  groupe  = factor(gr_acp),
+  jour    = factor(weekdays(jours), levels = c("lundi", "mardi", "mercredi", "jeudi",
+                                               "vendredi", "samedi", "dimanche")),
+  mois    = factor(months(jours)),
+  we      = factor(ifelse(weekdays(jours) %in% c("samedi", "dimanche"), "week-end", "ouvré")),
+  # caractéristiques des courbes
+  moyenne = colMeans(Y),
+  maximum = apply(Y, 2, max),
+  heure_pic = heures[apply(Y, 2, which.max)],
+  amplitude = apply(Y, 2, function(y) diff(range(y)))
+)
+```
+
+```{r}
+info2[info2$groupe == 2 & info$we == "ouvré", c("date", "jour", "maximum", "heure_pic")]
+```
+
+On retrouve bien les 3 jours fériés analysés précédemment. Les deux autres jours sont :
+
+- le 27 novembre 2014 : Thanksgiving
+
+- le 25 décembre 2014 : Noël
+
+Donc ce n'est pas étonnant qu'ils aient un profil de week-end. L'ACP a permis de les identifier.
 
 ```{r}
 set.seed(124)
@@ -858,28 +900,23 @@ table(groupe = cl_acp3$cluster, jour = info$jour)
 ```
 
 Avec trois groupes, la coupure supplémentaire se fait cette fois le long
-de CP1 : le bloc des jours ouvrés se divise selon le niveau de trafic,
-en journées chargées et journées plus calmes, à forme comparable. Le
-tableau croisé avec le jour de la semaine montre comment ces groupes se
-répartissent. On lit directement sur ce plan ce que les summaries de la
+de CP2 : le bloc des jours de week-end se divise selon le niveau de trafic,
+en journées chargées (les samedis) et journées plus calmes (dimanches), à forme comparable. 
+Le tableau croisé avec le jour de la semaine montre comment ces groupes se
+répartissent. On lit directement sur ce plan ce que les résumés de la
 section précédente donnaient de façon dispersée : le premier découpage
 suit la forme de la journée, le second son niveau.
 
-### Et pour d'autres K ?
+# Conclusion
 
-Nous avons des découpages presque parfaits en prenant :
+Nous avons analysé nos données de passagers de taxis avec un lissage par Moindres Carrés Pénalisés, sur une base de B-Spline d'ordre 4 
+avec 25 fonctions de base choisie par GCV sur nbasis (avec donc 21 noeuds intérieurs régulièrement espacés).
 
-- K = 3 : Lundi-Mardi-Mercredi-Jeudi VS Vendredi-Samedi VS Dimanche
+En regardant la moyenne fonctionnelle et la variance fonctionnelle et la corrélation entre les heures 
+dans la journée, nous avons remarqué des différences dans le niveau traffic au fil de la 
+journée avec notament un vide autour de 4h du matin et à l'inverse, un traffic élevé
+en début de matinée et en fin d'après-midi qui s'étend parfois jusqu'au début de la nuit.
 
-- K = 5 : Lundi-Mardi-Mercredi VS Jeudi-Vendredi VS Samedi VS Dimanche
-  (+ un 5ème groupe mélange de tous les jours)
-
-- K = 7 : Lundi VS Mardi/Mercredi VS Jeudi/Vendredi VS Samedi VS
-  Dimanche (+ un 5ème groupe mélange de tous les jours + un 6ème groupe
-  avec les 3 jours ouvrés 'atypiques')
-
-La classification supervisée a permis de remarquer une sorte de
-récurrence au fil des journées : le lundi ressemble au mardi, qui
-ressemble au mercredi, etc, avec des différences qui empêche une
-similarité entre deux jours très éloignés. On retrouve aussi une
-séparation semaine/week-end qu'on a aussi retrouvé dans l'ACP.
+En fin, l'ACP et la classification non supervisée par kmeans, nous ont permis de remarquer
+une séparation entre les jours ouvrés et ceux de week-ends, ainsi qu'une similarité de proche en proche
+entre les jours dans la semaine (sauf entre les dimanches et les lundis).
